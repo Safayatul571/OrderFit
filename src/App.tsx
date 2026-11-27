@@ -40,6 +40,7 @@ import Workers from "./Workers";
 import Machines from "./Machines";
 import PurchaseOrders from "./PurchaseOrders";
 import Reports from "./Reports";
+import SettingsPage from "./Settings";
 import "./App.css";
 
 type PageKey =
@@ -939,6 +940,8 @@ const atRiskCount = dashboardStats.atRiskCount;
             <Reports />
           ) : page === "Inventory" ? (
             <InventoryTransactions />
+          ) : page === "Settings" ? (
+            <SettingsPage />
           ) : (
             <section className="panel module-panel">
               <div className="module-empty-icon">

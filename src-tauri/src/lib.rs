@@ -213,6 +213,67 @@ struct MachineMaintenance {
     notes: String,
     created_at: String,
 }
+#[derive(Debug, Deserialize)]
+struct DatasetWorkerInput {
+    #[serde(default)] employee_code: String,
+    #[serde(default)] name: String,
+    #[serde(default)] phone: String,
+    #[serde(default)] address: String,
+    #[serde(default)] designation: String,
+    #[serde(default)] department: String,
+    #[serde(default)] skills: String,
+    #[serde(default)] joining_date: String,
+    #[serde(default)] status: String,
+    #[serde(default)] notes: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct DatasetMachineInput {
+    #[serde(default)] machine_code: String,
+    #[serde(default)] name: String,
+    #[serde(default)] machine_type: String,
+    #[serde(default)] brand: String,
+    #[serde(default)] model: String,
+    #[serde(default)] department: String,
+    #[serde(default)] location: String,
+    #[serde(default)] capacity_per_hour: String,
+    #[serde(default)] capacity_unit: String,
+    #[serde(default)] status: String,
+    #[serde(default)] purchase_date: String,
+    #[serde(default)] last_maintenance_date: String,
+    #[serde(default)] next_maintenance_date: String,
+    #[serde(default)] notes: String,
+}
+
+#[derive(Debug, Serialize)]
+struct DatasetImportSummary {
+    workers_added: usize,
+    workers_updated: usize,
+    machines_added: usize,
+    machines_updated: usize,
+    backup_file: String,
+}
+
+fn normalize_dataset_status(
+    value: &str,
+    allowed: &[&str],
+    default: &str,
+    field: &str,
+) -> Result<String, String> {
+    let value = value.trim();
+
+    if value.is_empty() {
+        return Ok(default.to_string());
+    }
+
+    for option in allowed {
+        if value.eq_ignore_ascii_case(option) {
+            return Ok(option.to_string());
+        }
+    }
+
+    Err(format!("Invalid {field}: '{value}'."))
+}
 #[derive(Debug, Serialize, Deserialize)]
 struct Worker {
     id: String,
@@ -3836,6 +3897,327 @@ fn delete_production_schedule(app: AppHandle, id: String) -> Result<(), String> 
     Ok(())
 }
 #[tauri::command]
+fn import_factory_dataset(
+    app: AppHandle,
+    workers: Vec<DatasetWorkerInput>,
+    machines: Vec<DatasetMachineInput>,
+) -> Result<DatasetImportSummary, String> {
+    if workers.is_empty() && machines.is_empty() {
+        return Err("No employee or machine records were provided.".into());
+    }
+
+    // Validate all employee rows before touching the database.
+    let mut worker_codes: Vec<String> = Vec::new();
+
+    for (index, worker) in workers.iter().enumerate() {
+        let code = worker.employee_code.trim();
+
+        if code.is_empty() || worker.name.trim().is_empty() {
+            return Err(format!(
+                "Employee row {}: employee code and name are required.",
+                index + 1
+            ));
+        }
+
+        if worker_codes.iter().any(|item| item.eq_ignore_ascii_case(code)) {
+            return Err(format!(
+                "Duplicate employee code '{code}' in the imported dataset."
+            ));
+        }
+
+        worker_codes.push(code.to_string());
+
+        normalize_dataset_status(
+            &worker.status,
+            &["Active", "Inactive", "On Leave"],
+            "Active",
+            "employee status",
+        )?;
+    }
+
+    // Validate all machine rows before touching the database.
+    let mut machine_codes: Vec<String> = Vec::new();
+
+    for (index, machine) in machines.iter().enumerate() {
+        let code = machine.machine_code.trim();
+
+        if code.is_empty()
+            || machine.name.trim().is_empty()
+            || machine.machine_type.trim().is_empty()
+        {
+            return Err(format!(
+                "Machine row {}: machine code, name and machine type are required.",
+                index + 1
+            ));
+        }
+
+        if machine_codes.iter().any(|item| item.eq_ignore_ascii_case(code)) {
+            return Err(format!(
+                "Duplicate machine code '{code}' in the imported dataset."
+            ));
+        }
+
+        machine_codes.push(code.to_string());
+
+        normalize_dataset_status(
+            &machine.status,
+            &["Active", "Idle", "Maintenance", "Inactive"],
+            "Active",
+            "machine status",
+        )?;
+
+        let capacity = if machine.capacity_per_hour.trim().is_empty() {
+            0.0
+        } else {
+            machine.capacity_per_hour.trim().parse::<f64>().map_err(|_| {
+                format!(
+                    "Machine row {}: invalid capacity per hour.",
+                    index + 1
+                )
+            })?
+        };
+
+        if !capacity.is_finite() || capacity < 0.0 {
+            return Err(format!(
+                "Machine row {}: capacity must be a non-negative number.",
+                index + 1
+            ));
+        }
+    }
+
+    // Open the database and create a consistent snapshot before importing.
+    let mut connection = database_connection(&app)?;
+
+    let app_data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let backup_dir = app_data_dir.join("backups");
+
+    std::fs::create_dir_all(&backup_dir).map_err(|e| e.to_string())?;
+
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_millis();
+
+    let backup_name = format!("orderfit-before-dataset-import-{timestamp}.db");
+    let backup_path = backup_dir.join(&backup_name);
+
+    connection
+        .execute(
+            "VACUUM INTO ?1",
+            params![backup_path.to_string_lossy().to_string()],
+        )
+        .map_err(|e| format!("Database backup failed. Import cancelled: {e}"))?;
+
+    // All database changes are performed in one transaction.
+    let transaction = connection.transaction().map_err(|e| e.to_string())?;
+
+    let mut workers_added = 0;
+    let mut workers_updated = 0;
+    let mut machines_added = 0;
+    let mut machines_updated = 0;
+
+    // Import employees.
+    for (index, worker) in workers.iter().enumerate() {
+        let code = worker.employee_code.trim();
+        let status = normalize_dataset_status(
+            &worker.status,
+            &["Active", "Inactive", "On Leave"],
+            "Active",
+            "employee status",
+        )?;
+
+        let existing_id: Option<String> = transaction
+            .query_row(
+                "SELECT id FROM workers WHERE employee_code = ?1 COLLATE NOCASE",
+                params![code],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+
+        if let Some(id) = existing_id {
+            transaction
+                .execute(
+                    "UPDATE workers SET
+                        employee_code = ?1,
+                        name = ?2,
+                        phone = ?3,
+                        address = ?4,
+                        designation = ?5,
+                        department = ?6,
+                        skills = ?7,
+                        joining_date = ?8,
+                        status = ?9,
+                        notes = ?10
+                     WHERE id = ?11",
+                    params![
+                        code,
+                        worker.name.trim(),
+                        worker.phone.trim(),
+                        worker.address.trim(),
+                        worker.designation.trim(),
+                        worker.department.trim(),
+                        worker.skills.trim(),
+                        worker.joining_date.trim(),
+                        status,
+                        worker.notes.trim(),
+                        id
+                    ],
+                )
+                .map_err(|e| format!("Employee '{code}' update failed: {e}"))?;
+
+            workers_updated += 1;
+        } else {
+            let id = format!("WRK-{timestamp}-{index}");
+
+            transaction
+                .execute(
+                    "INSERT INTO workers (
+                        id, employee_code, name, phone, address,
+                        designation, department, skills, joining_date,
+                        status, notes
+                    ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                    params![
+                        id,
+                        code,
+                        worker.name.trim(),
+                        worker.phone.trim(),
+                        worker.address.trim(),
+                        worker.designation.trim(),
+                        worker.department.trim(),
+                        worker.skills.trim(),
+                        worker.joining_date.trim(),
+                        status,
+                        worker.notes.trim()
+                    ],
+                )
+                .map_err(|e| format!("Employee '{code}' insert failed: {e}"))?;
+
+            workers_added += 1;
+        }
+    }
+
+    // Import machines.
+    for (index, machine) in machines.iter().enumerate() {
+        let code = machine.machine_code.trim();
+
+        let status = normalize_dataset_status(
+            &machine.status,
+            &["Active", "Idle", "Maintenance", "Inactive"],
+            "Active",
+            "machine status",
+        )?;
+
+        let capacity = if machine.capacity_per_hour.trim().is_empty() {
+            0.0
+        } else {
+            machine.capacity_per_hour.trim().parse::<f64>().map_err(|e| e.to_string())?
+        };
+
+        let capacity_unit = if machine.capacity_unit.trim().is_empty() {
+            "pcs"
+        } else {
+            machine.capacity_unit.trim()
+        };
+
+        let existing_id: Option<String> = transaction
+            .query_row(
+                "SELECT id FROM machines WHERE machine_code = ?1 COLLATE NOCASE",
+                params![code],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+
+        if let Some(id) = existing_id {
+            transaction
+                .execute(
+                    "UPDATE machines SET
+                        machine_code = ?1,
+                        name = ?2,
+                        machine_type = ?3,
+                        brand = ?4,
+                        model = ?5,
+                        department = ?6,
+                        location = ?7,
+                        capacity_per_hour = ?8,
+                        capacity_unit = ?9,
+                        status = ?10,
+                        purchase_date = ?11,
+                        last_maintenance_date = ?12,
+                        next_maintenance_date = ?13,
+                        notes = ?14
+                     WHERE id = ?15",
+                    params![
+                        code,
+                        machine.name.trim(),
+                        machine.machine_type.trim(),
+                        machine.brand.trim(),
+                        machine.model.trim(),
+                        machine.department.trim(),
+                        machine.location.trim(),
+                        capacity,
+                        capacity_unit,
+                        status,
+                        machine.purchase_date.trim(),
+                        machine.last_maintenance_date.trim(),
+                        machine.next_maintenance_date.trim(),
+                        machine.notes.trim(),
+                        id
+                    ],
+                )
+                .map_err(|e| format!("Machine '{code}' update failed: {e}"))?;
+
+            machines_updated += 1;
+        } else {
+            let id = format!("MCH-{timestamp}-{index}");
+
+            transaction
+                .execute(
+                    "INSERT INTO machines (
+                        id, machine_code, name, machine_type, brand, model,
+                        department, location, capacity_per_hour, capacity_unit,
+                        status, purchase_date, last_maintenance_date,
+                        next_maintenance_date, notes
+                    ) VALUES (
+                        ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
+                        ?11, ?12, ?13, ?14, ?15
+                    )",
+                    params![
+                        id,
+                        code,
+                        machine.name.trim(),
+                        machine.machine_type.trim(),
+                        machine.brand.trim(),
+                        machine.model.trim(),
+                        machine.department.trim(),
+                        machine.location.trim(),
+                        capacity,
+                        capacity_unit,
+                        status,
+                        machine.purchase_date.trim(),
+                        machine.last_maintenance_date.trim(),
+                        machine.next_maintenance_date.trim(),
+                        machine.notes.trim()
+                    ],
+                )
+                .map_err(|e| format!("Machine '{code}' insert failed: {e}"))?;
+
+            machines_added += 1;
+        }
+    }
+
+    transaction.commit().map_err(|e| e.to_string())?;
+
+    Ok(DatasetImportSummary {
+        workers_added,
+        workers_updated,
+        machines_added,
+        machines_updated,
+        backup_file: backup_name,
+    })
+}
+#[tauri::command]
 fn save_pdf_file(path: String, pdf_data: Vec<u8>) -> Result<(), String> {
     if path.trim().is_empty() {
         return Err("A valid PDF save path is required.".into());
@@ -3886,6 +4268,7 @@ pub fn run() {
             create_buyer,
             update_buyer,
             delete_buyer,
+            import_factory_dataset,
             list_workers,
             create_worker,
             update_worker,
