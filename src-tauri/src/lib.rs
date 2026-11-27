@@ -1,7 +1,104 @@
-use rusqlite::{Connection, OptionalExtension, params};
+﻿use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
+
+use argon2::{
+    Argon2,
+    password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
+};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use rand::{RngCore, rngs::OsRng};
+use sha2::{Digest, Sha256};
+
+// Public user information returned to the frontend.
+// Never include password hashes in this structure.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+struct AuthUser {
+    id: String,
+    name: String,
+    email: String,
+    role: String,
+}
+
+// Generate a cryptographically random ID.
+fn generate_secure_id(prefix: &str) -> Result<String, String> {
+    let mut random_bytes = [0u8; 16];
+
+    OsRng
+        .try_fill_bytes(&mut random_bytes)
+        .map_err(|e| format!("Could not generate secure ID: {e}"))?;
+
+    let random_hex: String = random_bytes
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+
+    Ok(format!("{prefix}-{random_hex}"))
+}
+
+// Hash a password using Argon2 with a randomly generated salt.
+fn hash_password(password: &str) -> Result<String, String> {
+    let mut rng = OsRng;
+    let salt = SaltString::generate(&mut rng);
+
+    Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map(|hash| hash.to_string())
+        .map_err(|e| format!("Password hashing failed: {e}"))
+}
+
+// Verify a password against its stored Argon2 hash.
+fn verify_password(password: &str, stored_hash: &str) -> Result<bool, String> {
+    let parsed_hash = PasswordHash::new(stored_hash)
+        .map_err(|e| format!("Stored password hash is invalid: {e}"))?;
+
+    Ok(Argon2::default()
+        .verify_password(password.as_bytes(), &parsed_hash)
+        .is_ok())
+}
+
+// Generate a cryptographically random session token.
+fn generate_session_token() -> Result<String, String> {
+    let mut random_bytes = [0u8; 32];
+
+    OsRng
+        .try_fill_bytes(&mut random_bytes)
+        .map_err(|e| format!("Could not generate session token: {e}"))?;
+
+    Ok(URL_SAFE_NO_PAD.encode(random_bytes))
+}
+
+// Store only the SHA-256 hash of a session token in SQLite.
+fn hash_session_token(token: &str) -> String {
+    let digest = Sha256::digest(token.as_bytes());
+
+    digest
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+// Save the session token in Windows Credential Manager.
+fn save_session_token(token: &str) -> Result<(), String> {
+    let entry = keyring::Entry::new("OrderFit", "session")
+        .map_err(|e| format!("Could not access secure storage: {e}"))?;
+
+    entry
+        .set_password(token)
+        .map_err(|e| format!("Could not save session securely: {e}"))
+}
+
+// Read the saved session token from Windows Credential Manager.
+fn load_session_token() -> Result<Option<String>, String> {
+    let entry = keyring::Entry::new("OrderFit", "session")
+        .map_err(|e| format!("Could not access secure storage: {e}"))?;
+
+    match entry.get_password() {
+        Ok(token) => Ok(Some(token)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(format!("Could not read saved session: {e}")),
+    }
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 struct OrderReportSummary {
@@ -212,67 +309,6 @@ struct MachineMaintenance {
     performed_by: String,
     notes: String,
     created_at: String,
-}
-#[derive(Debug, Deserialize)]
-struct DatasetWorkerInput {
-    #[serde(default)] employee_code: String,
-    #[serde(default)] name: String,
-    #[serde(default)] phone: String,
-    #[serde(default)] address: String,
-    #[serde(default)] designation: String,
-    #[serde(default)] department: String,
-    #[serde(default)] skills: String,
-    #[serde(default)] joining_date: String,
-    #[serde(default)] status: String,
-    #[serde(default)] notes: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct DatasetMachineInput {
-    #[serde(default)] machine_code: String,
-    #[serde(default)] name: String,
-    #[serde(default)] machine_type: String,
-    #[serde(default)] brand: String,
-    #[serde(default)] model: String,
-    #[serde(default)] department: String,
-    #[serde(default)] location: String,
-    #[serde(default)] capacity_per_hour: String,
-    #[serde(default)] capacity_unit: String,
-    #[serde(default)] status: String,
-    #[serde(default)] purchase_date: String,
-    #[serde(default)] last_maintenance_date: String,
-    #[serde(default)] next_maintenance_date: String,
-    #[serde(default)] notes: String,
-}
-
-#[derive(Debug, Serialize)]
-struct DatasetImportSummary {
-    workers_added: usize,
-    workers_updated: usize,
-    machines_added: usize,
-    machines_updated: usize,
-    backup_file: String,
-}
-
-fn normalize_dataset_status(
-    value: &str,
-    allowed: &[&str],
-    default: &str,
-    field: &str,
-) -> Result<String, String> {
-    let value = value.trim();
-
-    if value.is_empty() {
-        return Ok(default.to_string());
-    }
-
-    for option in allowed {
-        if value.eq_ignore_ascii_case(option) {
-            return Ok(option.to_string());
-        }
-    }
-
-    Err(format!("Invalid {field}: '{value}'."))
 }
 #[derive(Debug, Serialize, Deserialize)]
 struct Worker {
@@ -716,6 +752,35 @@ fn initialize_database(app: &AppHandle) -> Result<(), String> {
                 ON production_schedules(start_date, target_date);
             CREATE INDEX IF NOT EXISTS idx_production_schedules_status
                 ON production_schedules(status);",
+        )
+        .map_err(|e| e.to_string())?;
+            // Authentication tables
+    connection
+        .execute_batch(
+            "CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                password_hash TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'User'
+                    CHECK(role IN ('Administrator', 'User')),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS auth_sessions (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                expires_at TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_auth_sessions_user
+                ON auth_sessions(user_id);
+
+            CREATE INDEX IF NOT EXISTS idx_auth_sessions_expiry
+                ON auth_sessions(expires_at);",
         )
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -2172,6 +2237,199 @@ fn list_suppliers(app: AppHandle) -> Result<Vec<Supplier>, String> {
     Ok(suppliers)
 }
 
+
+// Register a new OrderFit user.
+#[tauri::command]
+fn register_user(
+    app: AppHandle,
+    name: String,
+    email: String,
+    password: String,
+) -> Result<AuthUser, String> {
+    let name = name.trim().to_string();
+    let email = email.trim().to_lowercase();
+
+    if name.is_empty() {
+        return Err("Name is required.".into());
+    }
+
+    if email.is_empty() || !email.contains('@') {
+        return Err("Please enter a valid email address.".into());
+    }
+
+    if password.chars().count() < 8 {
+        return Err("Password must contain at least 8 characters.".into());
+    }
+
+    // Hash the password before storing anything.
+    let password_hash = hash_password(&password)?;
+    let user_id = generate_secure_id("USR")?;
+
+    let mut connection = database_connection(&app)?;
+
+    // Determine the role and insert the user atomically.
+    let transaction = connection
+        .transaction()
+        .map_err(|e| e.to_string())?;
+
+    let user_count: i64 = transaction
+        .query_row(
+            "SELECT COUNT(*) FROM users",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+
+    let role = if user_count == 0 {
+        "Administrator"
+    } else {
+        "User"
+    };
+
+    transaction
+        .execute(
+            "INSERT INTO users (id, name, email, password_hash, role)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                user_id,
+                name,
+                email,
+                password_hash,
+                role
+            ],
+        )
+        .map_err(|e| {
+            if e.to_string().contains("UNIQUE constraint failed") {
+                "An account with this email already exists.".to_string()
+            } else {
+                e.to_string()
+            }
+        })?;
+
+    transaction.commit().map_err(|e| e.to_string())?;
+
+    Ok(AuthUser {
+        id: user_id,
+        name,
+        email,
+        role: role.to_string(),
+    })
+}
+
+// Log in an existing OrderFit user and create a persistent session.
+#[tauri::command]
+fn login_user(
+    app: AppHandle,
+    email: String,
+    password: String,
+) -> Result<AuthUser, String> {
+    let email = email.trim().to_lowercase();
+
+    if email.is_empty() || password.is_empty() {
+        return Err("Email and password are required.".into());
+    }
+
+    let connection = database_connection(&app)?;
+
+    let user_record: Option<(String, String, String, String, String)> = connection
+        .query_row(
+            "SELECT id, name, email, role, password_hash
+             FROM users
+             WHERE email = ?1",
+            params![email],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    let Some((id, name, email, role, password_hash)) = user_record else {
+        return Err("Invalid email or password.".into());
+    };
+
+    if !verify_password(&password, &password_hash)? {
+        return Err("Invalid email or password.".into());
+    }
+
+    // Generate a secure session token with a 30-day expiry.
+    let token = generate_session_token()?;
+    let token_hash = hash_session_token(&token);
+    let session_id = generate_secure_id("SES")?;
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs() as i64;
+
+    let expires_at = now + (30 * 24 * 60 * 60);
+    let expires_at_text = expires_at.to_string();
+
+    // Save the session hash in SQLite.
+    connection
+        .execute(
+            "INSERT INTO auth_sessions
+                (id, user_id, token_hash, expires_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![session_id, id, token_hash, expires_at_text],
+        )
+        .map_err(|e| e.to_string())?;
+
+    // Save the actual token in Windows Credential Manager.
+    if let Err(error) = save_session_token(&token) {
+        let _ = connection.execute(
+            "DELETE FROM auth_sessions WHERE token_hash = ?1",
+            params![token_hash],
+        );
+
+        return Err(error);
+    }
+
+    Ok(AuthUser {
+        id,
+        name,
+        email,
+        role,
+    })
+}
+// Log out the current user and remove the persistent session.
+#[tauri::command]
+fn logout_user(app: AppHandle) -> Result<(), String> {
+    let token = load_session_token()?;
+    let connection = database_connection(&app)?;
+
+    // Remove the current session from SQLite.
+    if let Some(token) = token {
+        let token_hash = hash_session_token(&token);
+
+        connection
+            .execute(
+                "DELETE FROM auth_sessions WHERE token_hash = ?1",
+                params![token_hash],
+            )
+            .map_err(|e| e.to_string())?;
+    }
+
+    // Remove the saved token from Windows Credential Manager.
+    let entry = keyring::Entry::new("OrderFit", "session")
+        .map_err(|e| format!("Could not access secure storage: {e}"))?;
+
+    match entry.delete_credential() {
+        Ok(()) => {}
+        Err(keyring::Error::NoEntry) => {}
+        Err(e) => {
+            return Err(format!("Could not remove saved session: {e}"));
+        }
+    }
+
+    Ok(())
+}
 // Create a new supplier.
 #[tauri::command]
 fn create_supplier(
@@ -2256,7 +2514,253 @@ fn update_supplier(
 
     Ok(())
 }
+// Restore the currently authenticated user from the saved session.
+#[tauri::command]
+fn get_current_user(app: AppHandle) -> Result<Option<AuthUser>, String> {
+    let Some(token) = load_session_token()? else {
+        return Ok(None);
+    };
 
+    let token_hash = hash_session_token(&token);
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs() as i64;
+
+    let connection = database_connection(&app)?;
+
+    let user_record: Option<(String, String, String, String)> = connection
+        .query_row(
+            "SELECT u.id, u.name, u.email, u.role
+             FROM auth_sessions s
+             INNER JOIN users u ON u.id = s.user_id
+             WHERE s.token_hash = ?1
+               AND CAST(s.expires_at AS INTEGER) > ?2",
+            params![token_hash, now],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    let Some((id, name, email, role)) = user_record else {
+        // Remove an invalid or expired session from SQLite.
+        connection
+            .execute(
+                "DELETE FROM auth_sessions WHERE token_hash = ?1",
+                params![token_hash],
+            )
+            .map_err(|e| e.to_string())?;
+
+        return Ok(None);
+    };
+
+    Ok(Some(AuthUser {
+        id,
+        name,
+        email,
+        role,
+    }))
+}
+
+// Update the currently authenticated user's profile.
+#[tauri::command]
+fn update_current_user_profile(
+    app: AppHandle,
+    name: String,
+    email: String,
+    role: String,
+) -> Result<AuthUser, String> {
+    let name = name.trim().to_string();
+    let email = email.trim().to_lowercase();
+    let role = role.trim().to_string();
+
+    if name.len() < 2 {
+        return Err("Name must contain at least 2 characters.".into());
+    }
+
+    if email.is_empty() || !email.contains('@') {
+        return Err("Please enter a valid email address.".into());
+    }
+
+    if role != "Administrator" && role != "User" {
+        return Err("Invalid account role.".into());
+    }
+
+    let token = load_session_token()?
+        .ok_or_else(|| "You must be logged in.".to_string())?;
+
+    let token_hash = hash_session_token(&token);
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs() as i64;
+
+    let connection = database_connection(&app)?;
+
+    let current_user: Option<(String, String)> = connection
+        .query_row(
+            "SELECT u.id, u.role
+             FROM auth_sessions s
+             INNER JOIN users u ON u.id = s.user_id
+             WHERE s.token_hash = ?1
+               AND CAST(s.expires_at AS INTEGER) > ?2",
+            params![token_hash, now],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    let (user_id, current_role) = current_user
+        .ok_or_else(|| "Your session is invalid or expired.".to_string())?;
+
+    if role != current_role && current_role != "Administrator" {
+        return Err(
+            "Only an Administrator can change account roles.".into()
+        );
+    }
+
+    if current_role == "Administrator" && role != "Administrator" {
+        let admin_count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM users WHERE role = 'Administrator'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+
+        if admin_count <= 1 {
+            return Err(
+                "The last Administrator cannot be demoted.".into()
+            );
+        }
+    }
+
+    connection
+        .execute(
+            "UPDATE users
+             SET name = ?1, email = ?2, role = ?3
+             WHERE id = ?4",
+            params![name, email, role, user_id],
+        )
+        .map_err(|e| {
+            if e.to_string().contains("UNIQUE constraint failed") {
+                "This email address is already registered.".to_string()
+            } else {
+                e.to_string()
+            }
+        })?;
+
+    let updated_user = connection
+        .query_row(
+            "SELECT id, name, email, role FROM users WHERE id = ?1",
+            params![user_id],
+            |row| {
+                Ok(AuthUser {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    email: row.get(2)?,
+                    role: row.get(3)?,
+                })
+            },
+        )
+        .map_err(|e| e.to_string())?;
+
+    Ok(updated_user)
+}
+
+
+// Change the authenticated user's password and revoke other active sessions.
+#[tauri::command]
+fn change_current_user_password(
+    app: AppHandle,
+    current_password: String,
+    new_password: String,
+) -> Result<(), String> {
+    if current_password.is_empty() {
+        return Err("Current password is required.".into());
+    }
+
+    if new_password.chars().count() < 8 {
+        return Err("New password must contain at least 8 characters.".into());
+    }
+
+    if current_password == new_password {
+        return Err("New password must be different from the current password.".into());
+    }
+
+    let token = load_session_token()?
+        .ok_or_else(|| "You must be logged in.".to_string())?;
+
+    let token_hash = hash_session_token(&token);
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs() as i64;
+
+    let mut connection = database_connection(&app)?;
+
+    let transaction = connection
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+
+    let user_record: Option<(String, String)> = transaction
+        .query_row(
+            "SELECT u.id, u.password_hash
+             FROM auth_sessions s
+             INNER JOIN users u ON u.id = s.user_id
+             WHERE s.token_hash = ?1
+               AND CAST(s.expires_at AS INTEGER) > ?2",
+            params![token_hash, now],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    let (user_id, stored_hash) = user_record
+        .ok_or_else(|| "Your session is invalid or expired. Please log in again.".to_string())?;
+
+    if !verify_password(&current_password, &stored_hash)? {
+        return Err("Current password is incorrect.".into());
+    }
+
+    let new_password_hash = hash_password(&new_password)?;
+
+    let changed = transaction
+        .execute(
+            "UPDATE users
+             SET password_hash = ?1
+             WHERE id = ?2",
+            params![new_password_hash, user_id],
+        )
+        .map_err(|e| e.to_string())?;
+
+    if changed == 0 {
+        return Err("User account was not found.".into());
+    }
+
+    transaction
+        .execute(
+            "DELETE FROM auth_sessions
+             WHERE user_id = ?1
+               AND token_hash <> ?2",
+            params![user_id, token_hash],
+        )
+        .map_err(|e| e.to_string())?;
+
+    transaction.commit().map_err(|e| e.to_string())?;
+
+    Ok(())
+}
 // Delete a supplier.
 #[tauri::command]
 fn delete_supplier(app: AppHandle, id: String) -> Result<(), String> {
@@ -2471,6 +2975,347 @@ fn delete_buyer(app: AppHandle, id: String) -> Result<(), String> {
     }
 
     Ok(())
+}
+#[derive(Debug, Deserialize)]
+struct WorkerImportRow {
+    #[serde(default)]
+    employee_code: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    phone: String,
+    #[serde(default)]
+    address: String,
+    #[serde(default)]
+    designation: String,
+    #[serde(default)]
+    department: String,
+    #[serde(default)]
+    skills: String,
+    #[serde(default)]
+    joining_date: String,
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
+    notes: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct MachineImportRow {
+    #[serde(default)]
+    machine_code: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    machine_type: String,
+    #[serde(default)]
+    brand: String,
+    #[serde(default)]
+    model: String,
+    #[serde(default)]
+    department: String,
+    #[serde(default)]
+    location: String,
+    #[serde(default)]
+    capacity_per_hour: String,
+    #[serde(default)]
+    capacity_unit: String,
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
+    purchase_date: String,
+    #[serde(default)]
+    last_maintenance_date: String,
+    #[serde(default)]
+    next_maintenance_date: String,
+    #[serde(default)]
+    notes: String,
+}
+
+#[derive(Debug, Serialize)]
+struct DatasetImportSummary {
+    workers_added: usize,
+    workers_updated: usize,
+    machines_added: usize,
+    machines_updated: usize,
+    backup_file: String,
+}
+
+#[tauri::command]
+fn import_factory_dataset(
+    app: AppHandle,
+    workers: Vec<WorkerImportRow>,
+    machines: Vec<MachineImportRow>,
+) -> Result<DatasetImportSummary, String> {
+    if workers.is_empty() && machines.is_empty() {
+        return Err("No employee or machine records were provided.".into());
+    }
+
+    // Validate the complete dataset before changing the database.
+    let mut worker_codes = std::collections::HashSet::new();
+
+    for (index, worker) in workers.iter().enumerate() {
+        let code = worker.employee_code.trim().to_lowercase();
+
+        if code.is_empty() {
+            return Err(format!("Employee row {}: employee code is required.", index + 2));
+        }
+
+        if worker.name.trim().is_empty() {
+            return Err(format!("Employee row {}: name is required.", index + 2));
+        }
+
+        if !worker_codes.insert(code) {
+            return Err(format!("Employee row {}: duplicate employee code.", index + 2));
+        }
+
+        let status = if worker.status.trim().is_empty() {
+            "active"
+        } else {
+            worker.status.trim()
+        };
+
+        if !["active", "inactive", "on leave"]
+            .contains(&status.to_lowercase().as_str())
+        {
+            return Err(format!("Employee row {}: invalid status.", index + 2));
+        }
+    }
+
+    let mut machine_codes = std::collections::HashSet::new();
+
+    for (index, machine) in machines.iter().enumerate() {
+        let code = machine.machine_code.trim().to_lowercase();
+
+        if code.is_empty() {
+            return Err(format!("Machine row {}: machine code is required.", index + 2));
+        }
+
+        if machine.name.trim().is_empty() {
+            return Err(format!("Machine row {}: name is required.", index + 2));
+        }
+
+        if machine.machine_type.trim().is_empty() {
+            return Err(format!("Machine row {}: machine type is required.", index + 2));
+        }
+
+        if !machine_codes.insert(code) {
+            return Err(format!("Machine row {}: duplicate machine code.", index + 2));
+        }
+
+        let capacity = if machine.capacity_per_hour.trim().is_empty() {
+            0.0
+        } else {
+            machine.capacity_per_hour.trim().parse::<f64>()
+                .map_err(|_| format!("Machine row {}: invalid capacity per hour.", index + 2))?
+        };
+
+        if !capacity.is_finite() || capacity < 0.0 {
+            return Err(format!("Machine row {}: capacity must be a non-negative number.", index + 2));
+        }
+
+        let status = if machine.status.trim().is_empty() {
+            "active"
+        } else {
+            machine.status.trim()
+        };
+
+        if !["active", "idle", "maintenance", "inactive"]
+            .contains(&status.to_lowercase().as_str())
+        {
+            return Err(format!("Machine row {}: invalid status.", index + 2));
+        }
+    }
+
+    // Open the actual application database.
+    let mut connection = database_connection(&app)?;
+
+    // Create a consistent database backup before importing.
+    let app_directory = app.path().app_data_dir()
+        .map_err(|error| error.to_string())?;
+
+    let backup_directory = app_directory.join("backups");
+    std::fs::create_dir_all(&backup_directory)
+        .map_err(|error| format!("Could not create backup directory: {error}"))?;
+
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| error.to_string())?
+        .as_millis();
+
+    let backup_path = backup_directory.join(
+        format!("orderfit-before-import-{timestamp}.db")
+    );
+
+    connection.execute_batch("PRAGMA wal_checkpoint(FULL);")
+        .map_err(|error| format!("Could not checkpoint database: {error}"))?;
+
+    let backup_sql_path = backup_path.to_string_lossy().replace('\'', "''");
+
+    connection.execute_batch(&format!(
+        "VACUUM INTO '{backup_sql_path}';"
+    )).map_err(|error| format!("Could not create database backup: {error}"))?;
+
+    // One transaction ensures all-or-nothing import.
+    let transaction = connection.transaction_with_behavior(
+        rusqlite::TransactionBehavior::Immediate
+    ).map_err(|error| error.to_string())?;
+
+    let mut summary = DatasetImportSummary {
+        workers_added: 0,
+        workers_updated: 0,
+        machines_added: 0,
+        machines_updated: 0,
+        backup_file: backup_path.to_string_lossy().to_string(),
+    };
+
+    for worker in &workers {
+        let code = worker.employee_code.trim();
+        let status = if worker.status.trim().is_empty() {
+            "Active"
+        } else {
+            match worker.status.trim().to_lowercase().as_str() {
+                "active" => "Active",
+                "inactive" => "Inactive",
+                "on leave" => "On Leave",
+                _ => unreachable!(),
+            }
+        };
+
+        let exists: i64 = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM workers WHERE employee_code = ?1)",
+            params![code],
+            |row| row.get(0),
+        ).map_err(|error| error.to_string())?;
+
+        if exists == 1 {
+            transaction.execute(
+                "UPDATE workers SET
+                    name = ?1, phone = ?2, address = ?3,
+                    designation = ?4, department = ?5, skills = ?6,
+                    joining_date = ?7, status = ?8, notes = ?9
+                 WHERE employee_code = ?10",
+                params![
+                    worker.name.trim(), worker.phone.trim(),
+                    worker.address.trim(), worker.designation.trim(),
+                    worker.department.trim(), worker.skills.trim(),
+                    worker.joining_date.trim(), status,
+                    worker.notes.trim(), code
+                ],
+            ).map_err(|error| format!("Could not update employee {code}: {error}"))?;
+
+            summary.workers_updated += 1;
+        } else {
+            let id = generate_secure_id("worker")?;
+
+            transaction.execute(
+                "INSERT INTO workers (
+                    id, employee_code, name, phone, address,
+                    designation, department, skills, joining_date,
+                    status, notes
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                params![
+                    id, code, worker.name.trim(), worker.phone.trim(),
+                    worker.address.trim(), worker.designation.trim(),
+                    worker.department.trim(), worker.skills.trim(),
+                    worker.joining_date.trim(), status, worker.notes.trim()
+                ],
+            ).map_err(|error| format!("Could not add employee {code}: {error}"))?;
+
+            summary.workers_added += 1;
+        }
+    }
+
+    for machine in &machines {
+        let code = machine.machine_code.trim();
+
+        let capacity = if machine.capacity_per_hour.trim().is_empty() {
+            0.0
+        } else {
+            machine.capacity_per_hour.trim().parse::<f64>()
+                .map_err(|error| error.to_string())?
+        };
+
+        let status = if machine.status.trim().is_empty() {
+            "Active"
+        } else {
+            match machine.status.trim().to_lowercase().as_str() {
+                "active" => "Active",
+                "idle" => "Idle",
+                "maintenance" => "Maintenance",
+                "inactive" => "Inactive",
+                _ => unreachable!(),
+            }
+        };
+
+        let capacity_unit = if machine.capacity_unit.trim().is_empty() {
+            "pcs"
+        } else {
+            machine.capacity_unit.trim()
+        };
+
+        let exists: i64 = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM machines WHERE machine_code = ?1)",
+            params![code],
+            |row| row.get(0),
+        ).map_err(|error| error.to_string())?;
+
+        if exists == 1 {
+            transaction.execute(
+                "UPDATE machines SET
+                    name = ?1, machine_type = ?2, brand = ?3,
+                    model = ?4, department = ?5, location = ?6,
+                    capacity_per_hour = ?7, capacity_unit = ?8,
+                    status = ?9, purchase_date = ?10,
+                    last_maintenance_date = ?11,
+                    next_maintenance_date = ?12, notes = ?13
+                 WHERE machine_code = ?14",
+                params![
+                    machine.name.trim(), machine.machine_type.trim(),
+                    machine.brand.trim(), machine.model.trim(),
+                    machine.department.trim(), machine.location.trim(),
+                    capacity, capacity_unit, status,
+                    machine.purchase_date.trim(),
+                    machine.last_maintenance_date.trim(),
+                    machine.next_maintenance_date.trim(),
+                    machine.notes.trim(), code
+                ],
+            ).map_err(|error| format!("Could not update machine {code}: {error}"))?;
+
+            summary.machines_updated += 1;
+        } else {
+            let id = generate_secure_id("machine")?;
+
+            transaction.execute(
+                "INSERT INTO machines (
+                    id, machine_code, name, machine_type, brand,
+                    model, department, location, capacity_per_hour,
+                    capacity_unit, status, purchase_date,
+                    last_maintenance_date, next_maintenance_date, notes
+                ) VALUES (
+                    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+                    ?10, ?11, ?12, ?13, ?14, ?15
+                )",
+                params![
+                    id, code, machine.name.trim(), machine.machine_type.trim(),
+                    machine.brand.trim(), machine.model.trim(),
+                    machine.department.trim(), machine.location.trim(),
+                    capacity, capacity_unit, status,
+                    machine.purchase_date.trim(),
+                    machine.last_maintenance_date.trim(),
+                    machine.next_maintenance_date.trim(),
+                    machine.notes.trim()
+                ],
+            ).map_err(|error| format!("Could not add machine {code}: {error}"))?;
+
+            summary.machines_added += 1;
+        }
+    }
+
+    transaction.commit()
+        .map_err(|error| format!("Could not complete dataset import: {error}"))?;
+
+    Ok(summary)
 }
 #[tauri::command]
 fn list_workers(app: AppHandle) -> Result<Vec<Worker>, String> {
@@ -2845,10 +3690,8 @@ fn update_machine(
                 capacity_unit = ?9,
                 status = ?10,
                 purchase_date = ?11,
-                last_maintenance_date = ?12,
-                next_maintenance_date = ?13,
-                notes = ?14
-             WHERE id = ?15",
+                notes = ?12
+                WHERE id = ?13",
             params![
                 machine_code.trim(),
                 name.trim(),
@@ -2860,9 +3703,7 @@ fn update_machine(
                 capacity_per_hour,
                 capacity_unit.trim(),
                 status,
-                purchase_date.trim(),
-                last_maintenance_date.trim(),
-                next_maintenance_date.trim(),
+               purchase_date.trim(),
                 notes.trim(),
                 id.trim()
             ],
@@ -2892,7 +3733,7 @@ fn delete_machine(app: AppHandle, id: String) -> Result<(), String> {
     if changed == 0 {
         return Err("Machine not found.".into());
     }
-
+    
     Ok(())
 }
 
@@ -3739,33 +4580,6 @@ fn list_production_schedules(app: AppHandle) -> Result<Vec<ProductionSchedule>, 
     Ok(schedules)
 }
 
-fn validate_schedule_order_quantity(
-    connection: &Connection,
-    order_id: &str,
-    planned_quantity: i64,
-) -> Result<(), String> {
-    let order_quantity: Option<String> = connection
-        .query_row(
-            "SELECT quantity FROM orders WHERE id = ?1",
-            params![order_id],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(|e| e.to_string())?;
-
-    let order_quantity =
-        order_quantity.ok_or_else(|| "Selected order was not found.".to_string())?;
-
-    let target_quantity = parse_order_quantity(&order_quantity)?;
-
-    if planned_quantity > target_quantity {
-        return Err(format!(
-            "Planned quantity ({planned_quantity}) cannot exceed the order quantity ({target_quantity})."
-        ));
-    }
-
-    Ok(())
-}
 #[tauri::command]
 fn create_production_schedule(
     app: AppHandle,
@@ -3781,7 +4595,17 @@ fn create_production_schedule(
 
     let connection = database_connection(&app)?;
 
-    validate_schedule_order_quantity(&connection, &order_id, planned_quantity)?;
+    let exists: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM orders WHERE id = ?1)",
+            params![order_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+
+    if !exists {
+        return Err("Selected order was not found.".into());
+    }
 
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -3833,20 +4657,6 @@ fn update_production_schedule(
 
     let connection = database_connection(&app)?;
 
-    let schedule_exists: bool = connection
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM production_schedules WHERE id = ?1)",
-            params![id],
-            |row| row.get(0),
-        )
-        .map_err(|e| e.to_string())?;
-
-    if !schedule_exists {
-        return Err("Production schedule not found.".into());
-    }
-
-    validate_schedule_order_quantity(&connection, &order_id, planned_quantity)?;
-
     let changed = connection
         .execute(
             "UPDATE production_schedules
@@ -3897,325 +4707,25 @@ fn delete_production_schedule(app: AppHandle, id: String) -> Result<(), String> 
     Ok(())
 }
 #[tauri::command]
-fn import_factory_dataset(
-    app: AppHandle,
-    workers: Vec<DatasetWorkerInput>,
-    machines: Vec<DatasetMachineInput>,
-) -> Result<DatasetImportSummary, String> {
-    if workers.is_empty() && machines.is_empty() {
-        return Err("No employee or machine records were provided.".into());
+fn save_dataset_file(path: String, file_data: Vec<u8>) -> Result<(), String> {
+    if path.trim().is_empty() {
+        return Err("A valid dataset save path is required.".into());
     }
 
-    // Validate all employee rows before touching the database.
-    let mut worker_codes: Vec<String> = Vec::new();
+    let lower_path = path.to_lowercase();
 
-    for (index, worker) in workers.iter().enumerate() {
-        let code = worker.employee_code.trim();
-
-        if code.is_empty() || worker.name.trim().is_empty() {
-            return Err(format!(
-                "Employee row {}: employee code and name are required.",
-                index + 1
-            ));
-        }
-
-        if worker_codes.iter().any(|item| item.eq_ignore_ascii_case(code)) {
-            return Err(format!(
-                "Duplicate employee code '{code}' in the imported dataset."
-            ));
-        }
-
-        worker_codes.push(code.to_string());
-
-        normalize_dataset_status(
-            &worker.status,
-            &["Active", "Inactive", "On Leave"],
-            "Active",
-            "employee status",
-        )?;
+    if !lower_path.ends_with(".csv") && !lower_path.ends_with(".xlsx") {
+        return Err("Only CSV and XLSX files are supported.".into());
     }
 
-    // Validate all machine rows before touching the database.
-    let mut machine_codes: Vec<String> = Vec::new();
-
-    for (index, machine) in machines.iter().enumerate() {
-        let code = machine.machine_code.trim();
-
-        if code.is_empty()
-            || machine.name.trim().is_empty()
-            || machine.machine_type.trim().is_empty()
-        {
-            return Err(format!(
-                "Machine row {}: machine code, name and machine type are required.",
-                index + 1
-            ));
-        }
-
-        if machine_codes.iter().any(|item| item.eq_ignore_ascii_case(code)) {
-            return Err(format!(
-                "Duplicate machine code '{code}' in the imported dataset."
-            ));
-        }
-
-        machine_codes.push(code.to_string());
-
-        normalize_dataset_status(
-            &machine.status,
-            &["Active", "Idle", "Maintenance", "Inactive"],
-            "Active",
-            "machine status",
-        )?;
-
-        let capacity = if machine.capacity_per_hour.trim().is_empty() {
-            0.0
-        } else {
-            machine.capacity_per_hour.trim().parse::<f64>().map_err(|_| {
-                format!(
-                    "Machine row {}: invalid capacity per hour.",
-                    index + 1
-                )
-            })?
-        };
-
-        if !capacity.is_finite() || capacity < 0.0 {
-            return Err(format!(
-                "Machine row {}: capacity must be a non-negative number.",
-                index + 1
-            ));
-        }
+    if file_data.is_empty() {
+        return Err("The exported dataset is empty.".into());
     }
 
-    // Open the database and create a consistent snapshot before importing.
-    let mut connection = database_connection(&app)?;
+    std::fs::write(&path, &file_data)
+        .map_err(|error| format!("Could not save dataset: {}", error))?;
 
-    let app_data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let backup_dir = app_data_dir.join("backups");
-
-    std::fs::create_dir_all(&backup_dir).map_err(|e| e.to_string())?;
-
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|e| e.to_string())?
-        .as_millis();
-
-    let backup_name = format!("orderfit-before-dataset-import-{timestamp}.db");
-    let backup_path = backup_dir.join(&backup_name);
-
-    connection
-        .execute(
-            "VACUUM INTO ?1",
-            params![backup_path.to_string_lossy().to_string()],
-        )
-        .map_err(|e| format!("Database backup failed. Import cancelled: {e}"))?;
-
-    // All database changes are performed in one transaction.
-    let transaction = connection.transaction().map_err(|e| e.to_string())?;
-
-    let mut workers_added = 0;
-    let mut workers_updated = 0;
-    let mut machines_added = 0;
-    let mut machines_updated = 0;
-
-    // Import employees.
-    for (index, worker) in workers.iter().enumerate() {
-        let code = worker.employee_code.trim();
-        let status = normalize_dataset_status(
-            &worker.status,
-            &["Active", "Inactive", "On Leave"],
-            "Active",
-            "employee status",
-        )?;
-
-        let existing_id: Option<String> = transaction
-            .query_row(
-                "SELECT id FROM workers WHERE employee_code = ?1 COLLATE NOCASE",
-                params![code],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(|e| e.to_string())?;
-
-        if let Some(id) = existing_id {
-            transaction
-                .execute(
-                    "UPDATE workers SET
-                        employee_code = ?1,
-                        name = ?2,
-                        phone = ?3,
-                        address = ?4,
-                        designation = ?5,
-                        department = ?6,
-                        skills = ?7,
-                        joining_date = ?8,
-                        status = ?9,
-                        notes = ?10
-                     WHERE id = ?11",
-                    params![
-                        code,
-                        worker.name.trim(),
-                        worker.phone.trim(),
-                        worker.address.trim(),
-                        worker.designation.trim(),
-                        worker.department.trim(),
-                        worker.skills.trim(),
-                        worker.joining_date.trim(),
-                        status,
-                        worker.notes.trim(),
-                        id
-                    ],
-                )
-                .map_err(|e| format!("Employee '{code}' update failed: {e}"))?;
-
-            workers_updated += 1;
-        } else {
-            let id = format!("WRK-{timestamp}-{index}");
-
-            transaction
-                .execute(
-                    "INSERT INTO workers (
-                        id, employee_code, name, phone, address,
-                        designation, department, skills, joining_date,
-                        status, notes
-                    ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-                    params![
-                        id,
-                        code,
-                        worker.name.trim(),
-                        worker.phone.trim(),
-                        worker.address.trim(),
-                        worker.designation.trim(),
-                        worker.department.trim(),
-                        worker.skills.trim(),
-                        worker.joining_date.trim(),
-                        status,
-                        worker.notes.trim()
-                    ],
-                )
-                .map_err(|e| format!("Employee '{code}' insert failed: {e}"))?;
-
-            workers_added += 1;
-        }
-    }
-
-    // Import machines.
-    for (index, machine) in machines.iter().enumerate() {
-        let code = machine.machine_code.trim();
-
-        let status = normalize_dataset_status(
-            &machine.status,
-            &["Active", "Idle", "Maintenance", "Inactive"],
-            "Active",
-            "machine status",
-        )?;
-
-        let capacity = if machine.capacity_per_hour.trim().is_empty() {
-            0.0
-        } else {
-            machine.capacity_per_hour.trim().parse::<f64>().map_err(|e| e.to_string())?
-        };
-
-        let capacity_unit = if machine.capacity_unit.trim().is_empty() {
-            "pcs"
-        } else {
-            machine.capacity_unit.trim()
-        };
-
-        let existing_id: Option<String> = transaction
-            .query_row(
-                "SELECT id FROM machines WHERE machine_code = ?1 COLLATE NOCASE",
-                params![code],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(|e| e.to_string())?;
-
-        if let Some(id) = existing_id {
-            transaction
-                .execute(
-                    "UPDATE machines SET
-                        machine_code = ?1,
-                        name = ?2,
-                        machine_type = ?3,
-                        brand = ?4,
-                        model = ?5,
-                        department = ?6,
-                        location = ?7,
-                        capacity_per_hour = ?8,
-                        capacity_unit = ?9,
-                        status = ?10,
-                        purchase_date = ?11,
-                        last_maintenance_date = ?12,
-                        next_maintenance_date = ?13,
-                        notes = ?14
-                     WHERE id = ?15",
-                    params![
-                        code,
-                        machine.name.trim(),
-                        machine.machine_type.trim(),
-                        machine.brand.trim(),
-                        machine.model.trim(),
-                        machine.department.trim(),
-                        machine.location.trim(),
-                        capacity,
-                        capacity_unit,
-                        status,
-                        machine.purchase_date.trim(),
-                        machine.last_maintenance_date.trim(),
-                        machine.next_maintenance_date.trim(),
-                        machine.notes.trim(),
-                        id
-                    ],
-                )
-                .map_err(|e| format!("Machine '{code}' update failed: {e}"))?;
-
-            machines_updated += 1;
-        } else {
-            let id = format!("MCH-{timestamp}-{index}");
-
-            transaction
-                .execute(
-                    "INSERT INTO machines (
-                        id, machine_code, name, machine_type, brand, model,
-                        department, location, capacity_per_hour, capacity_unit,
-                        status, purchase_date, last_maintenance_date,
-                        next_maintenance_date, notes
-                    ) VALUES (
-                        ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
-                        ?11, ?12, ?13, ?14, ?15
-                    )",
-                    params![
-                        id,
-                        code,
-                        machine.name.trim(),
-                        machine.machine_type.trim(),
-                        machine.brand.trim(),
-                        machine.model.trim(),
-                        machine.department.trim(),
-                        machine.location.trim(),
-                        capacity,
-                        capacity_unit,
-                        status,
-                        machine.purchase_date.trim(),
-                        machine.last_maintenance_date.trim(),
-                        machine.next_maintenance_date.trim(),
-                        machine.notes.trim()
-                    ],
-                )
-                .map_err(|e| format!("Machine '{code}' insert failed: {e}"))?;
-
-            machines_added += 1;
-        }
-    }
-
-    transaction.commit().map_err(|e| e.to_string())?;
-
-    Ok(DatasetImportSummary {
-        workers_added,
-        workers_updated,
-        machines_added,
-        machines_updated,
-        backup_file: backup_name,
-    })
+    Ok(())
 }
 #[tauri::command]
 fn save_pdf_file(path: String, pdf_data: Vec<u8>) -> Result<(), String> {
@@ -4245,8 +4755,16 @@ pub fn run() {
             initialize_database(&app.handle()).map_err(std::io::Error::other)?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+                .invoke_handler(tauri::generate_handler![
+            register_user,
+            login_user,
+            get_current_user,
+            update_current_user_profile,
+            change_current_user_password,
+            logout_user,
             save_pdf_file,
+            save_dataset_file,
+            import_factory_dataset,
             get_factory_health_report,
             get_reports_summary,
             list_orders,
@@ -4268,7 +4786,6 @@ pub fn run() {
             create_buyer,
             update_buyer,
             delete_buyer,
-            import_factory_dataset,
             list_workers,
             create_worker,
             update_worker,
@@ -4297,6 +4814,9 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running OrderFit");
 }
+
+
+
 
 
 

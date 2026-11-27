@@ -1,4 +1,7 @@
-
+﻿import ProfilePage from "./Profile";
+import AccountSettings from "./AccountSettings";
+import DataControl from "./DataControl";
+import PasswordSecurity from "./PasswordSecurity";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -9,7 +12,6 @@ import {
   Boxes,
   CalendarDays,
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   CircleHelp,
   ClipboardList,
@@ -29,7 +31,6 @@ import {
   X,
   Wrench,
 } from "lucide-react";
-
 import Production from "./Production";
 import Planning from "./Planning";
 import Materials from "./Materials";
@@ -56,9 +57,19 @@ type PageKey =
   | "Inventory"
   | "Planning"
   | "Reports"
-  | "Settings";
+  | "Settings"
+  | "Profile"
+  | "AccountSettings"
+  | "DataControl"
+  | "PasswordSecurity";
 
 type OrderStatus = "On Track" | "At Risk" | "Completed";
+type AuthUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+};
 
 type ProductionEntry = {
   id: string;
@@ -113,6 +124,16 @@ const navGroups = [
 
 function App() {
   const [page, setPage] = useState<PageKey>("Dashboard");
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+  const savedTheme = localStorage.getItem("orderfit-theme");
+  return savedTheme === "dark" ? "dark" : "light";
+});
+
+  // Apply and persist the selected application theme.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("orderfit-theme", theme);
+  }, [theme]);
   const [orders, setOrders] = useState<Order[]>([]);
 
   const [productionEntries, setProductionEntries] =
@@ -130,6 +151,130 @@ const [productionError, setProductionError] =
   const [query] = useState("");
   const [filter, setFilter] = useState("All orders");
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState("");
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+const [authName, setAuthName] = useState("");
+const [authEmail, setAuthEmail] = useState("");
+const [authPassword, setAuthPassword] = useState("");
+const [authSubmitting, setAuthSubmitting] = useState(false);
+  
+  // Restore the saved authentication session on app startup.
+useEffect(() => {
+  let cancelled = false;
+
+  const restoreSession = async () => {
+    try {
+      setAuthError("");
+
+      const user = await invoke<AuthUser | null>("get_current_user");
+
+      if (!cancelled) {
+        setCurrentUser(user);
+      }
+    } catch (error) {
+      console.error("Session restoration failed:", error);
+
+      if (!cancelled) {
+        setAuthError(String(error));
+        setCurrentUser(null);
+      }
+    } finally {
+      if (!cancelled) {
+        setAuthLoading(false);
+      }
+    }
+  };
+
+  void restoreSession();
+
+  return () => {
+    cancelled = true;
+  };
+}, []);
+
+// Handle login and registration.
+const handleAuthSubmit = async () => {
+  try {
+    setAuthSubmitting(true);
+    setAuthError("");
+
+    if (authMode === "register") {
+      if (authName.trim().length < 2) {
+        setAuthError("Name must contain at least 2 characters.");
+        return;
+      }
+
+      if (authPassword.length < 8) {
+        setAuthError("Password must contain at least 8 characters.");
+        return;
+      }
+
+      await invoke<AuthUser>("register_user", {
+        name: authName.trim(),
+        email: authEmail.trim(),
+        password: authPassword,
+      });
+    }
+
+    const user = await invoke<AuthUser>("login_user", {
+      email: authEmail.trim(),
+      password: authPassword,
+    });
+
+    setCurrentUser(user);
+    setAuthPassword("");
+  } catch (error) {
+    setAuthError(String(error));
+  } finally {
+    setAuthSubmitting(false);
+  }
+};
+// Sign out and clear the persistent session.
+const handleLogout = async () => {
+  try {
+    await invoke("logout_user");
+
+    setCurrentUser(null);
+    setProfileMenuOpen(false);
+    setAuthMode("login");
+    setAuthPassword("");
+    setAuthError("");
+  } catch (error) {
+    console.error("Logout failed:", error);
+    window.alert(`Logout failed: ${String(error)}`);
+  }
+};
+  useEffect(() => {
+  if (!profileMenuOpen) return;
+
+  const handlePointerDown = (event: PointerEvent) => {
+    const target = event.target;
+
+    if (
+      target instanceof Element &&
+      !target.closest(".profile-menu-container")
+    ) {
+      setProfileMenuOpen(false);
+    }
+  };
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      setProfileMenuOpen(false);
+    }
+  };
+
+  document.addEventListener("pointerdown", handlePointerDown);
+  document.addEventListener("keydown", handleKeyDown);
+
+  return () => {
+    document.removeEventListener("pointerdown", handlePointerDown);
+    document.removeEventListener("keydown", handleKeyDown);
+  };
+}, [profileMenuOpen]);
 
   const [showOrderModal, setShowOrderModal] = useState(false);
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
@@ -181,14 +326,16 @@ const loadProductionEntries = async () => {
 };
 
   useEffect(() => {
+  if (currentUser) {
     void loadOrders();
-  }, []);
+  }
+}, [currentUser]);
 
   useEffect(() => {
-  if (page === "Dashboard") {
+  if (currentUser && page === "Dashboard") {
     void loadProductionEntries();
   }
-}, [page]);
+}, [page, currentUser]);
   // Search and filter.
   const filteredOrders = useMemo(
     () =>
@@ -409,6 +556,170 @@ const dashboardStats = useMemo(() => {
 }, [orders]);
 
 const atRiskCount = dashboardStats.atRiskCount;
+const productionStageData = useMemo(() => {
+  const stages = ["Cutting", "Sewing", "Finishing", "QC"];
+
+  return stages.map((stage) => ({
+    stage,
+    completed: productionEntries
+      .filter((entry) => entry.stage === stage)
+      .reduce(
+        (total, entry) => total + entry.completed_quantity,
+        0
+      ),
+  }));
+}, [productionEntries]);
+
+
+
+// Authentication loading screen
+if (authLoading) {
+  return (
+    <div className="app-shell">
+      <div className="loading-screen">
+        <LoaderCircle size={28} />
+        <p>Restoring your session...</p>
+      </div>
+    </div>
+  );
+}
+
+
+// Login required
+if (!currentUser) {
+  return (
+    <div className="app-shell">
+      <div className="auth-screen">
+        <div className="auth-card">
+          <div className="auth-brand">
+            <div className="brand-mark">
+              <Factory size={24} strokeWidth={2.3} />
+            </div>
+            <div>
+              <h1>OrderFit</h1>
+              <p>MANUFACTURING OS</p>
+            </div>
+          </div>
+
+          <div className="auth-heading">
+            <h2>
+              {authMode === "login"
+                ? "Welcome back"
+                : "Create your account"}
+            </h2>
+            <p>
+              {authMode === "login"
+                ? "Sign in to continue to your workspace."
+                : "Set up your account to get started with OrderFit."}
+            </p>
+          </div>
+
+          <form
+            className="auth-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleAuthSubmit();
+            }}
+          >
+            {authMode === "register" && (
+              <div className="auth-field">
+                <label htmlFor="auth-name">Full name</label>
+                <input
+                  id="auth-name"
+                  type="text"
+                  value={authName}
+                  onChange={(event) => setAuthName(event.target.value)}
+                  placeholder="Enter your full name"
+                  autoComplete="name"
+                  required
+                  minLength={2}
+                />
+              </div>
+            )}
+
+            <div className="auth-field">
+              <label htmlFor="auth-email">Email address</label>
+              <input
+                id="auth-email"
+                type="email"
+                value={authEmail}
+                onChange={(event) => setAuthEmail(event.target.value)}
+                placeholder="you@example.com"
+                autoComplete="email"
+                required
+              />
+            </div>
+
+            <div className="auth-field">
+              <label htmlFor="auth-password">Password</label>
+              <input
+                id="auth-password"
+                type="password"
+                value={authPassword}
+                onChange={(event) => setAuthPassword(event.target.value)}
+                placeholder="Enter your password"
+                autoComplete={
+                  authMode === "login" ? "current-password" : "new-password"
+                }
+                required
+                minLength={8}
+              />
+            </div>
+
+            {authError && (
+              <div className="auth-error">
+                <AlertTriangle size={16} />
+                <span>{authError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="auth-submit"
+              disabled={authSubmitting}
+            >
+              {authSubmitting
+                ? "Please wait..."
+                : authMode === "login"
+                  ? "Sign in"
+                  : "Create account"}
+            </button>
+          </form>
+
+          <div className="auth-switch">
+            {authMode === "login" ? (
+              <>
+                Don't have an account?{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("register");
+                    setAuthError("");
+                  }}
+                >
+                  Create account
+                </button>
+              </>
+            ) : (
+              <>
+                Already have an account?{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("login");
+                    setAuthError("");
+                  }}
+                >
+                  Sign in
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 
 
@@ -423,7 +734,6 @@ const atRiskCount = dashboardStats.atRiskCount;
 
             <div>
               <div className="brand-name">OrderFit</div>
-              <div className="brand-caption">MANUFACTURING OS</div>
             </div>
 
             <button
@@ -433,17 +743,6 @@ const atRiskCount = dashboardStats.atRiskCount;
             >
               <ChevronLeft size={17} />
             </button>
-          </div>
-
-          <div className="workspace-switch">
-            <div className="workspace-avatar">OF</div>
-
-            <div className="workspace-copy">
-              <strong>OrderFit Workspace</strong>
-              <span>Local environment</span>
-            </div>
-
-            <ChevronDown size={15} className="muted-icon" />
           </div>
 
           <nav className="side-nav">
@@ -487,16 +786,102 @@ const atRiskCount = dashboardStats.atRiskCount;
               <ArrowRight size={15} />
             </div>
 
-            <div className="profile-row">
-              <div className="profile-avatar">AD</div>
+            <div className="profile-menu-container">
+  <button
+    className="profile-row"
+    type="button"
+    aria-expanded={profileMenuOpen}
+    onClick={() => setProfileMenuOpen((open) => !open)}
+  >
+    <div className="profile-avatar">
+  {currentUser.name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("")}
+</div>
 
-              <div className="profile-copy">
-                <strong>Administrator</strong>
-                <span>Workspace owner</span>
-              </div>
+<div className="profile-copy">
+  <strong>{currentUser.name}</strong>
+  <span>{currentUser.role}</span>
+</div>
 
-              <MoreHorizontal size={18} className="muted-icon" />
-            </div>
+    <MoreHorizontal size={18} className="muted-icon" />
+  </button>
+
+  {profileMenuOpen && (
+    <div className="profile-dropdown">
+      <div className="profile-dropdown-heading">
+  <strong>{currentUser.name}</strong>
+  <span>{currentUser.email}</span>
+  <span>{currentUser.role}</span>
+</div>
+
+      <div className="profile-dropdown-section">
+        <span className="profile-dropdown-label">PROFILE</span>
+        <button
+  type="button"
+  onClick={() => {
+    setPage("Profile");
+    setProfileMenuOpen(false);
+  }}
+>
+  <Users size={16} />
+  My Profile
+</button>
+      </div>
+
+      <div className="profile-dropdown-section">
+        <span className="profile-dropdown-label">ACCOUNT</span>
+        <button type="button" onClick={() => {
+          setPage("AccountSettings");
+          setProfileMenuOpen(false);
+        }}>
+          <Settings size={16} />
+          Account Settings
+        </button>
+        <button type="button" onClick={() => {
+          setPage("DataControl");
+          setProfileMenuOpen(false);
+        }}>
+          <Boxes size={16} />
+          Data Control
+        </button>
+        <button type="button" onClick={() => {
+          setPage("PasswordSecurity");
+          setProfileMenuOpen(false);
+        }}>
+          <ShieldCheck size={16} />
+          Password & Security
+        </button>
+      </div>
+
+      <div className="profile-dropdown-section">
+        <span className="profile-dropdown-label">OTHERS</span>
+        <button type="button" onClick={() => setProfileMenuOpen(false)}>
+          <CircleHelp size={16} />
+          Help & Support
+        </button>
+        <button type="button" onClick={() => setProfileMenuOpen(false)}>
+          <Factory size={16} />
+          About OrderFit
+        </button>
+      </div>
+
+      <div className="profile-dropdown-section">
+        <button
+          type="button"
+          className="profile-logout"
+          onClick={() => void handleLogout()}
+        >
+          <X size={16} />
+          Logout
+        </button>
+      </div>
+    </div>
+  )}
+</div>
           </div>
         </aside>
       )}
@@ -536,11 +921,22 @@ const atRiskCount = dashboardStats.atRiskCount;
           )}
 
           {page === "Dashboard" ? (
-            <>
-              <div className="metric-grid">
+  <>
+    <div className="page-heading">
+      <div>
+        <div className="eyebrow">
+          <span className="live-dot" />
+          FACTORY OVERVIEW
+        </div>
+        <h1>Dashboard</h1>
+        <p>Monitor your factory performance and operations.</p>
+      </div>
+    </div>
+
+    <div className="metric-grid">
                 
 <MetricCard
-  label="Total orders"
+  label="Total Orders"
   value={String(dashboardStats.totalOrders)}
   change="Live database"
   positive
@@ -550,7 +946,7 @@ const atRiskCount = dashboardStats.atRiskCount;
 />
 
 <MetricCard
-  label="Active orders"
+  label="Active Orders"
   value={String(dashboardStats.activeOrders)}
   change="Currently in progress"
   positive
@@ -560,7 +956,7 @@ const atRiskCount = dashboardStats.atRiskCount;
 />
 
 <MetricCard
-  label="Completed orders"
+  label="Completed Orders"
   value={String(dashboardStats.completedCount)}
   change="Successfully completed"
   positive
@@ -570,12 +966,12 @@ const atRiskCount = dashboardStats.atRiskCount;
 />
 
 <MetricCard
-  label="Average progress"
-  value={`${dashboardStats.averageProgress}%`}
-  change="Based on saved orders"
-  positive
-  detail="Average order progress"
-  icon={<Boxes size={18} />}
+  label="At Risk Orders"
+  value={String(dashboardStats.atRiskCount)}
+  change="Require attention"
+  positive={false}
+  detail="Orders needing review"
+  icon={<AlertTriangle size={18} />}
   tone="orange"
 />
 
@@ -587,13 +983,11 @@ const atRiskCount = dashboardStats.atRiskCount;
 <section className="panel production-panel">
   <div className="panel-heading">
     <div>
-      <h2>Production overview</h2>
-      <p>Live production progress across all orders</p>
+      <h2>Production by Stage</h2>
+<p>Recorded output across all production stages</p>
     </div>
 
-    <button className="select-button">
-      All records <ChevronDown size={14} />
-    </button>
+    
   </div>
 
   {productionLoading ? (
@@ -624,28 +1018,19 @@ const atRiskCount = dashboardStats.atRiskCount;
       </div>
     </div>
   ) : (
-    <div style={{ paddingTop: "12px" }}>
-      {["Cutting", "Sewing", "Finishing", "QC"].map((stage) => {
-        const completed = productionEntries
-          .filter((entry) => entry.stage === stage)
-          .reduce(
-            (total, entry) => total + entry.completed_quantity,
-            0
-          );
-
-        const target = orders.reduce((total, order) => {
-          const match = order.quantity.trim().match(/^\d+/);
-          return total + (match ? Number(match[0]) : 0);
-        }, 0);
+        <div style={{ paddingTop: "12px" }}>
+      {productionStageData.map((item) => {
+        const maxOutput = Math.max(
+          0,
+          ...productionStageData.map((stage) => stage.completed)
+        );
 
         const percentage =
-          target > 0
-            ? Math.min(100, Math.round((completed / target) * 100))
-            : 0;
+          maxOutput > 0 ? (item.completed / maxOutput) * 100 : 0;
 
         return (
           <div
-            key={stage}
+            key={item.stage}
             style={{
               marginBottom: "22px",
             }}
@@ -655,46 +1040,42 @@ const atRiskCount = dashboardStats.atRiskCount;
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
-                marginBottom: "9px",
                 gap: "12px",
+                marginBottom: "9px",
               }}
             >
-              <span
-                style={{
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  color: "var(--text-primary)",
-                }}
-              >
-                {stage}
-              </span>
-
-              <span
-                style={{
-                  fontSize: "12px",
-                  color: "var(--text-muted)",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {completed.toLocaleString()} / {target.toLocaleString()} pcs
-              </span>
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <strong style={{ fontSize: "13px", color: "var(--text-primary)" }}>
+                  {item.stage}
+                </strong>
+                <span
+                  style={{
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    color: "#705cdd",
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                >
+                  {item.completed.toLocaleString()} pcs completed
+                </span>
+              </div>
             </div>
 
             <div
               style={{
-                height: "8px",
                 width: "100%",
-                background: "var(--border-color)",
+                height: "11px",
                 borderRadius: "20px",
+                background: "var(--border-color)",
                 overflow: "hidden",
               }}
             >
               <div
                 style={{
-                  height: "100%",
                   width: `${percentage}%`,
-                  background: "var(--primary)",
+                  height: "100%",
                   borderRadius: "20px",
+                  background: "var(--primary)",
                   transition: "width 0.3s ease",
                 }}
               />
@@ -714,13 +1095,7 @@ const atRiskCount = dashboardStats.atRiskCount;
         }}
       >
         <div>
-          <span
-            style={{
-              display: "block",
-              fontSize: "12px",
-              color: "var(--text-muted)",
-            }}
-          >
+          <span style={{ display: "block", fontSize: "12px", color: "var(--text-muted)" }}>
             Total production records
           </span>
           <strong style={{ fontSize: "19px" }}>
@@ -729,22 +1104,13 @@ const atRiskCount = dashboardStats.atRiskCount;
         </div>
 
         <div style={{ textAlign: "right" }}>
-          <span
-            style={{
-              display: "block",
-              fontSize: "12px",
-              color: "var(--text-muted)",
-            }}
-          >
+          <span style={{ display: "block", fontSize: "12px", color: "var(--text-muted)" }}>
             QC completed
           </span>
           <strong style={{ fontSize: "19px" }}>
-            {productionEntries
-              .filter((entry) => entry.stage === "QC")
-              .reduce(
-                (total, entry) => total + entry.completed_quantity,
-                0
-              ).toLocaleString()} pcs
+            {productionStageData
+              .find((item) => item.stage === "QC")
+              ?.completed.toLocaleString() ?? 0} pcs
           </strong>
         </div>
       </div>
@@ -760,12 +1126,7 @@ const atRiskCount = dashboardStats.atRiskCount;
                       <p>Current order distribution</p>
                     </div>
 
-                    <button
-                      className="more-button"
-                      aria-label="More options"
-                    >
-                      <MoreHorizontal size={19} />
-                    </button>
+                    
                   </div>
 
 
@@ -884,7 +1245,7 @@ const atRiskCount = dashboardStats.atRiskCount;
                         <div className="attention-copy">
                           <strong>Order delivery at risk</strong>
                           <span>
-                            {order.buyer} Ãƒâ€šÃ‚Â· {order.id}
+                            {order.buyer} · {order.id}
                           </span>
                           <small>{order.due}</small>
                         </div>
@@ -940,9 +1301,20 @@ const atRiskCount = dashboardStats.atRiskCount;
             <Reports />
           ) : page === "Inventory" ? (
             <InventoryTransactions />
-          ) : page === "Settings" ? (
-            <SettingsPage />
-          ) : (
+          ) : page === "DataControl" ? (
+  <DataControl />
+) : page === "Profile" ? (
+  <ProfilePage
+  user={currentUser}
+  onUserUpdated={setCurrentUser}
+/>
+) : page === "AccountSettings" ? (
+  <AccountSettings user={currentUser} />
+) : page === "PasswordSecurity" ? (
+  <PasswordSecurity />
+) : page === "Settings" ? (
+  <SettingsPage theme={theme} onThemeChange={setTheme} />
+) : (
             <section className="panel module-panel">
               <div className="module-empty-icon">
                                 {page === "Orders" ? (
@@ -990,16 +1362,33 @@ const atRiskCount = dashboardStats.atRiskCount;
                   </div>
 
                   {databaseLoading ? (
-                    <p style={{ padding: "20px" }}>
-                      Loading orders from database...
-                    </p>
-                  ) : (
-                    <OrderTable
-                      orders={filteredOrders}
-                      onEdit={openEditModal}
-                      onDelete={setDeletingOrder}
-                    />
-                  )}
+  <p style={{ padding: "20px", color: "var(--text-muted)" }}>
+    Loading orders...
+  </p>
+) : databaseError ? (
+  <p style={{ padding: "20px", color: "#dc2626" }}>
+    Unable to load recent orders.
+  </p>
+) : orders.length === 0 ? (
+  <div
+    style={{
+      padding: "28px 16px",
+      textAlign: "center",
+      color: "var(--text-muted)",
+    }}
+  >
+    <ClipboardList size={28} />
+    <p>No orders yet.</p>
+    <span>Create your first order to see it here.</span>
+  </div>
+) : (
+  <OrderTable
+    orders={filteredOrders}
+    compact
+    onEdit={openEditModal}
+    onDelete={setDeletingOrder}
+  />
+)}
                 </>
               ) : (
                 <button
@@ -1014,7 +1403,7 @@ const atRiskCount = dashboardStats.atRiskCount;
 
           <footer className="footer">
             <span>
-              Ãƒâ€šÃ‚Â© 2026 OrderFit. Manufacturing operations, made clearer.
+              ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â© 2026 OrderFit. Manufacturing operations, made clearer.
             </span>
 
             <span>
@@ -1022,7 +1411,7 @@ const atRiskCount = dashboardStats.atRiskCount;
               {databaseError
                 ? "Database connection issue"
                 : "Local workspace"}
-              <span className="footer-separator"> Ãƒâ€šÃ‚Â· </span>
+              <span className="footer-separator"> ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· </span>
               SQLite
             </span>
           </footer>
@@ -1469,6 +1858,15 @@ function OrderTable({
 }
 
 export default App;
+
+
+
+
+
+
+
+
+
 
 
 
