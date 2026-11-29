@@ -1,4 +1,4 @@
-﻿use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
@@ -3852,6 +3852,12 @@ fn create_machine_maintenance(
         return Err("Machine, service date and maintenance type are required.".into());
     }
 
+    if !next_service_date.trim().is_empty()
+        && next_service_date.trim() < service_date.trim()
+    {
+        return Err("Next service date cannot be earlier than the service date.".into());
+    }
+
     if !cost.is_finite() || cost < 0.0 {
         return Err("Maintenance cost must be a valid non-negative number.".into());
     }
@@ -5124,6 +5130,10 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running OrderFit");
 }
+
+
+
+
 
 
 

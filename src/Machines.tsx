@@ -186,7 +186,7 @@ export default function Machines() {
 
       const payload = {
         machineCode: form.machineCode.trim(),
-        name: form.name.trim(),
+        name: form.name.trim().replace(/\s+/g, " "),
         machineType: form.machineType.trim(),
         brand: form.brand.trim(),
         model: form.model.trim(),
@@ -427,7 +427,7 @@ export default function Machines() {
           </select>
         </div>
 
-        {loading ? (
+        {query.trim() && (loading ? (
           <div className="materials-loading">
             <RefreshCw size={18} className="production-spinning" />
             Loading machines...
@@ -500,7 +500,7 @@ export default function Machines() {
               </tbody>
             </table>
           </div>
-        )}
+        ))}
       </section>
 
       {showModal && (

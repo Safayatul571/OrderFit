@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+﻿import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Plus,
@@ -87,7 +87,13 @@ export default function Workers() {
         worker.designation,
         worker.department,
         worker.skills,
-      ].some((value) => value.toLowerCase().includes(search));
+        worker.joining_date,
+        worker.status,
+        worker.notes,
+        worker.joining_date,
+        worker.status,
+        worker.notes,
+      ].some((value) => (value || "").toLowerCase().includes(search));
 
       const matchesStatus =
         statusFilter === "All" || worker.status === statusFilter;
@@ -152,6 +158,17 @@ export default function Workers() {
       return;
     }
 
+    const phone = form.phone.trim();
+
+    if (phone) {
+      const normalizedPhone = phone.replace(/[\s\-()+]/g, "");
+
+      if (!/^\d{7,15}$/.test(normalizedPhone)) {
+        setError("Enter a valid phone number (7–15 digits).");
+        return;
+      }
+    }
+
     try {
       setSaving(true);
       setError("");
@@ -159,7 +176,7 @@ export default function Workers() {
 
       const payload = {
         employeeCode: form.employeeCode.trim(),
-        name: form.name.trim(),
+        name: form.name.trim().replace(/\s+/g, " "),
         phone: form.phone.trim(),
         address: form.address.trim(),
         designation: form.designation.trim(),
@@ -355,7 +372,7 @@ export default function Workers() {
             <RefreshCw size={18} className="production-spinning" />
             Loading workers...
           </div>
-        ) : (
+        ) : query.trim() ? (
           <div className="table-wrap materials-table-wrap">
             <table>
               <thead>
@@ -396,21 +413,21 @@ export default function Workers() {
 
                       <td>
                         <div className="workers-detail-cell">
-                          <strong>{worker.designation || "—"}</strong>
+                          <strong>{worker.designation || "â€”"}</strong>
                           <small>{worker.department || "No department"}</small>
                         </div>
                       </td>
 
-                      <td>{worker.phone || "—"}</td>
+                      <td>{worker.phone || "â€”"}</td>
 
-                      <td>{worker.joining_date || "—"}</td>
+                      <td>{worker.joining_date || "â€”"}</td>
 
                       <td>
                         <span
                           className="workers-skills-cell"
                           title={worker.skills}
                         >
-                          {worker.skills || "—"}
+                          {worker.skills || "â€”"}
                         </span>
                       </td>
 
@@ -450,7 +467,7 @@ export default function Workers() {
               </tbody>
             </table>
           </div>
-        )}
+        ) : null}
       </section>
 
       <section className="workers-insights-grid">
@@ -750,3 +767,8 @@ export default function Workers() {
     </div>
   );
 }
+
+
+
+
+

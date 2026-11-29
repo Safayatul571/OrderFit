@@ -272,7 +272,7 @@ export default function Buyers({ orders }: BuyersProps) {
         : "on-track";
 
   return (
-    <div className="materials-module">
+    <div className="materials-module buyers-module">
       <div className="materials-header">
         <div>
           <h2>Buyer overview</h2>
@@ -757,3 +757,4 @@ export default function Buyers({ orders }: BuyersProps) {
     </div>
   );
 }
+

@@ -5,11 +5,22 @@ import PasswordSecurity from "./PasswordSecurity";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from "recharts";
+import {
   AlertTriangle,
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
   Boxes,
+  Bell,
+  Search,
   CalendarDays,
   CheckCircle2,
   ChevronLeft,
@@ -148,7 +159,8 @@ const [productionError, setProductionError] =
   const [databaseLoading, setDatabaseLoading] = useState(true);
   const [databaseError, setDatabaseError] = useState("");
 
-  const [query] = useState("");
+  const [query, setQuery] = useState("");
+  const [trendDays, setTrendDays] = useState<7 | 14 | 30>(7);
   const [filter, setFilter] = useState("All orders");
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -570,6 +582,90 @@ const productionStageData = useMemo(() => {
   }));
 }, [productionEntries]);
 
+const dailyProductionTrend = useMemo(() => {
+  const today = new Date();
+  const dailyTotals = new Map<string, number>();
+  const dateKeys: string[] = [];
+
+  for (let offset = trendDays - 1; offset >= 0; offset--) {
+    const date = new Date(today);
+    date.setDate(today.getDate() - offset);
+
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    const dateKey = `${year}-${month}-${day}`;
+
+    dateKeys.push(dateKey);
+    dailyTotals.set(dateKey, 0);
+  }
+
+  productionEntries.forEach((entry) => {
+    const dateKey = entry.production_date.slice(0, 10);
+
+    if (dailyTotals.has(dateKey)) {
+      dailyTotals.set(
+        dateKey,
+        (dailyTotals.get(dateKey) ?? 0) + entry.completed_quantity
+      );
+    }
+  });
+
+  return dateKeys.map((dateKey) => ({
+    date: dateKey.slice(5).replace("-", "/"),
+    quantity: dailyTotals.get(dateKey) ?? 0,
+  }));
+}, [productionEntries, trendDays]);
+const upcomingDeadlines = useMemo(() => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  return orders
+    .filter((order) => {
+      if (order.status === "Completed") return false;
+
+      const match = order.due.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!match) return false;
+
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+      const day = Number(match[3]);
+
+      const dueDate = new Date(year, month - 1, day);
+
+      if (
+        dueDate.getFullYear() !== year ||
+        dueDate.getMonth() !== month - 1 ||
+        dueDate.getDate() !== day
+      ) {
+        return false;
+      }
+
+      const daysRemaining = Math.round(
+        (dueDate.getTime() - today.getTime()) / 86400000
+      );
+
+      return daysRemaining <= 7;
+    })
+    .map((order) => {
+      const match = order.due.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/)!;
+
+      const dueDate = new Date(
+        Number(match[1]),
+        Number(match[2]) - 1,
+        Number(match[3])
+      );
+
+      const daysRemaining = Math.round(
+        (dueDate.getTime() - today.getTime()) / 86400000
+      );
+
+      return { ...order, daysRemaining, dueDate };
+    })
+    .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())
+    .slice(0, 6);
+}, [orders]);
+
 
 
 // Authentication loading screen
@@ -922,18 +1018,59 @@ if (!currentUser) {
 
           {page === "Dashboard" ? (
   <>
-    <div className="page-heading">
-      <div>
-        <div className="eyebrow">
-          <span className="live-dot" />
-          FACTORY OVERVIEW
-        </div>
-        <h1>Dashboard</h1>
-        <p>Monitor your factory performance and operations.</p>
-      </div>
-    </div>
+    <div className="dashboard-header">
+  <div className="dashboard-date">
+    <CalendarDays size={16} />
+    <span>
+      {new Date().toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      })}
+    </span>
+  </div>
 
-    <div className="metric-grid">
+  <div className="dashboard-search">
+    <Search size={17} />
+    <input
+      type="search"
+      value={query}
+      onChange={(event) => setQuery(event.target.value)}
+      placeholder="Search orders, buyers, products..."
+      aria-label="Search orders"
+    />
+    <kbd>Search</kbd>
+  </div>
+
+  <button
+    type="button"
+    className="dashboard-notification"
+    onClick={() => {
+      setFilter("At Risk");
+      setPage("Orders");
+    }}
+    aria-label={`Open ${atRiskCount} at-risk orders`}
+    title="View at-risk orders"
+  >
+    <Bell size={19} />
+    {atRiskCount > 0 && (
+      <span className="dashboard-notification-count">
+        {atRiskCount > 99 ? "99+" : atRiskCount}
+      </span>
+    )}
+  </button>
+</div>
+
+<div className="dashboard-title-row">
+  <div>
+    <span className="dashboard-eyebrow">FACTORY OVERVIEW</span>
+    <h1>Dashboard</h1>
+    <p>Your factory performance at a glance.</p>
+  </div>
+</div>
+
+    <div className="metric-grid dashboard-metrics">
                 
 <MetricCard
   label="Total Orders"
@@ -977,9 +1114,150 @@ if (!currentUser) {
 
               </div>
 
-              <div className="dashboard-grid">
-                
+              <div className="dashboard-grid dashboard-trend-grid">
+<section className="panel dashboard-trend-panel">
+  <div className="panel-heading">
+    <div>
+      <h2>Daily Production Trend</h2>
+      <p>Completed production output over the selected period</p>
+    </div>
+    <div className="trend-period-selector">
+      {[7, 14, 30].map((days) => (
+        <button
+          key={days}
+          type="button"
+          className={trendDays === days ? "active" : ""}
+          onClick={() => setTrendDays(days as 7 | 14 | 30)}
+        >
+          {days}D
+        </button>
+      ))}
+    </div>
+  </div>
 
+  <div className="dashboard-trend-chart">
+    {productionLoading ? (
+      <div className="dashboard-chart-message">Loading production data...</div>
+    ) : productionError ? (
+      <div className="dashboard-chart-message">Unable to load production data.</div>
+    ) : productionEntries.length === 0 ? (
+      <div className="dashboard-chart-message">No production records available yet.</div>
+    ) : (
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart
+          data={dailyProductionTrend}
+          margin={{ top: 12, right: 18, left: 0, bottom: 4 }}
+        >
+          <defs>
+            <linearGradient id="productionTrendGradient" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#705cdd" stopOpacity={0.32} />
+              <stop offset="95%" stopColor="#705cdd" stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" vertical={false} />
+          <XAxis
+            dataKey="date"
+            tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
+            axisLine={false}
+            tickLine={false}
+            minTickGap={18}
+          />
+          <YAxis
+            allowDecimals={false}
+            tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
+            axisLine={false}
+            tickLine={false}
+            width={48}
+          />
+          <Tooltip />
+          <Area
+            type="monotone"
+            dataKey="quantity"
+            name="Production"
+            stroke="#705cdd"
+            strokeWidth={3}
+            fill="url(#productionTrendGradient)"
+            activeDot={{ r: 6, strokeWidth: 0 }}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    )}
+  </div>
+</section>
+<section className="panel status-panel">
+                  <div className="panel-heading">
+                    <div>
+                      <h2>Order status</h2>
+                      <p>Current order distribution</p>
+                    </div>
+
+                    
+                  </div>
+
+
+                  <div className="donut-wrap">
+                    <div
+                      className="donut"
+                      style={{
+                        background:
+                          dashboardStats.totalOrders === 0
+                            ? "conic-gradient(#eceef4 0 100%)"
+                            : `conic-gradient(
+                                #705cdd 0% ${dashboardStats.onTrackPercentage}%,
+                                #8eb5ed ${dashboardStats.onTrackPercentage}% ${
+                                  dashboardStats.onTrackPercentage +
+                                  dashboardStats.atRiskPercentage
+                                }%,
+                                #72c29a ${
+                                  dashboardStats.onTrackPercentage +
+                                  dashboardStats.atRiskPercentage
+                                }% 100%
+                              )`,
+                      }}
+                    >
+                      <div className="donut-center">
+                        <strong>{dashboardStats.totalOrders}</strong>
+                        <span>Total orders</span>
+                      </div>
+                    </div>
+                  </div>
+
+
+                  <div className="status-legend">
+                    <div>
+                      <span>
+                        <i className="status-dot dot-violet" />
+                        On Track
+                      </span>
+                      <strong>
+  {dashboardStats.onTrackCount} ({dashboardStats.onTrackPercentage.toFixed(1)}%)
+</strong>
+                    </div>
+
+                    <div>
+                      <span>
+                        <i className="status-dot dot-blue" />
+                        At Risk
+                      </span>
+                      <strong>
+  {dashboardStats.atRiskCount} ({dashboardStats.atRiskPercentage.toFixed(1)}%)
+</strong>
+                    </div>
+
+                    <div>
+                      <span>
+                        <i className="status-dot dot-green" />
+                        Completed
+                      </span>
+                      <strong>
+  {dashboardStats.completedCount} ({dashboardStats.completedPercentage.toFixed(1)}%)
+</strong>
+                    </div>
+                  </div>
+                </section>
+</div>
+
+<div className="dashboard-stage-row">
 <section className="panel production-panel">
   <div className="panel-heading">
     <div>
@@ -1119,80 +1397,79 @@ if (!currentUser) {
 </section>
 
 
-                <section className="panel status-panel">
-                  <div className="panel-heading">
-                    <div>
-                      <h2>Order status</h2>
-                      <p>Current order distribution</p>
-                    </div>
+                
+</div>
+<section className="panel upcoming-deadlines-panel">
+  <div className="panel-heading">
+    <div>
+      <h2>Upcoming deadlines</h2>
+      <p>Orders requiring delivery within the next 7 days</p>
+    </div>
 
-                    
-                  </div>
+    <button
+      className="text-button"
+      onClick={() => setPage("Orders")}
+    >
+      View all orders <ArrowRight size={15} />
+    </button>
+  </div>
 
+  {databaseLoading ? (
+    <p className="deadline-empty">Loading order deadlines...</p>
+  ) : databaseError ? (
+    <p className="deadline-empty">Unable to load order deadlines.</p>
+  ) : upcomingDeadlines.length === 0 ? (
+    <p className="deadline-empty">
+      No upcoming or overdue deadlines found.
+    </p>
+  ) : (
+    <div className="deadline-list">
+      {upcomingDeadlines.map((order) => (
+        <div className="deadline-item" key={order.id}>
+          <div className="deadline-date">
+            <span>
+              {order.due.slice(8, 10)}
+            </span>
+            <small>
+              {order.due.slice(5, 7)}/{order.due.slice(0, 4)}
+            </small>
+          </div>
 
-                  <div className="donut-wrap">
-                    <div
-                      className="donut"
-                      style={{
-                        background:
-                          dashboardStats.totalOrders === 0
-                            ? "conic-gradient(#eceef4 0 100%)"
-                            : `conic-gradient(
-                                #705cdd 0% ${dashboardStats.onTrackPercentage}%,
-                                #8eb5ed ${dashboardStats.onTrackPercentage}% ${
-                                  dashboardStats.onTrackPercentage +
-                                  dashboardStats.atRiskPercentage
-                                }%,
-                                #72c29a ${
-                                  dashboardStats.onTrackPercentage +
-                                  dashboardStats.atRiskPercentage
-                                }% 100%
-                              )`,
-                      }}
-                    >
-                      <div className="donut-center">
-                        <strong>{dashboardStats.totalOrders}</strong>
-                        <span>Total orders</span>
-                      </div>
-                    </div>
-                  </div>
+          <div className="deadline-details">
+            <strong>{order.buyer}</strong>
+            <span>{order.id} · {order.product}</span>
+            <small>{order.quantity}</small>
+          </div>
 
+          <div
+            className={`deadline-status ${
+              order.daysRemaining < 0
+                ? "overdue"
+                : order.daysRemaining === 0
+                  ? "due-today"
+                  : "due-soon"
+            }`}
+          >
+            {order.daysRemaining < 0
+              ? `${Math.abs(order.daysRemaining)}d overdue`
+              : order.daysRemaining === 0
+                ? "Due today"
+                : `${order.daysRemaining}d left`}
+          </div>
 
-                  <div className="status-legend">
-                    <div>
-                      <span>
-                        <i className="status-dot dot-violet" />
-                        On Track
-                      </span>
-                      <strong>
-  {dashboardStats.onTrackCount} ({dashboardStats.onTrackPercentage.toFixed(1)}%)
-</strong>
-                    </div>
-
-                    <div>
-                      <span>
-                        <i className="status-dot dot-blue" />
-                        At Risk
-                      </span>
-                      <strong>
-  {dashboardStats.atRiskCount} ({dashboardStats.atRiskPercentage.toFixed(1)}%)
-</strong>
-                    </div>
-
-                    <div>
-                      <span>
-                        <i className="status-dot dot-green" />
-                        Completed
-                      </span>
-                      <strong>
-  {dashboardStats.completedCount} ({dashboardStats.completedPercentage.toFixed(1)}%)
-</strong>
-                    </div>
-                  </div>
-                </section>
-              </div>
-
-              <div className="lower-grid">
+          <button
+            className="icon-button"
+            aria-label="Edit order"
+            onClick={() => openEditModal(order)}
+          >
+            <Pencil size={15} />
+          </button>
+        </div>
+      ))}
+    </div>
+  )}
+</section>
+<div className="lower-grid">
                 <section className="panel orders-panel">
                   <div className="panel-heading">
                     <div>
@@ -1315,7 +1592,7 @@ if (!currentUser) {
 ) : page === "Settings" ? (
   <SettingsPage theme={theme} onThemeChange={setTheme} />
 ) : (
-            <section className="panel module-panel">
+            <section className={`panel module-panel ${page === "Orders" ? "orders-page" : ""}`}>
               <div className="module-empty-icon">
                                 {page === "Orders" ? (
                   <ClipboardList />
@@ -1700,7 +1977,7 @@ function MetricCard({
   tone: string;
 }) {
   return (
-    <section className="metric-card">
+    <section className={`metric-card metric-card-${tone}`}>
       <div className="metric-top">
         <span>{label}</span>
         <div className={`metric-icon ${tone}`}>{icon}</div>
@@ -1858,6 +2135,15 @@ function OrderTable({
 }
 
 export default App;
+
+
+
+
+
+
+
+
+
 
 
 
