@@ -1,5 +1,5 @@
-﻿import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   CheckCircle2,
@@ -54,6 +54,47 @@ type ScheduleForm = {
 type Props = {
   orders: PlanningOrder[];
 };
+type PlanningWorker = {
+  id: string;
+  employee_code: string;
+  name: string;
+  designation: string;
+  department: string;
+  status: string;
+};
+
+type PlanningMachine = {
+  id: string;
+  machine_code: string;
+  name: string;
+  machine_type: string;
+  department: string;
+  capacity_per_hour: number;
+  capacity_unit: string;
+  status: string;
+};
+
+type ScheduleWorkerAllocation = {
+  schedule_id: string;
+  worker_id: string;
+  employee_code: string;
+  worker_name: string;
+  designation: string;
+  department: string;
+  status: string;
+};
+
+type ScheduleMachineAllocation = {
+  schedule_id: string;
+  machine_id: string;
+  machine_code: string;
+  machine_name: string;
+  machine_type: string;
+  department: string;
+  capacity_per_hour: number;
+  capacity_unit: string;
+  status: string;
+};
 
 const STAGES = ["Cutting", "Sewing", "Finishing", "QC"];
 const STATUSES = ["Planned", "In Progress", "Completed", "Delayed"];
@@ -99,7 +140,55 @@ export default function Planning({ orders }: Props) {
   const [editing, setEditing] = useState<ProductionSchedule | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ProductionSchedule | null>(null);
   const [form, setForm] = useState<ScheduleForm>(emptyForm);
+  const [workers, setWorkers] = useState<PlanningWorker[]>([]);
+  const [machines, setMachines] = useState<PlanningMachine[]>([]);
+  const [workerAllocations, setWorkerAllocations] = useState<Record<string, ScheduleWorkerAllocation[]>>({});
+  const [machineAllocations, setMachineAllocations] = useState<Record<string, ScheduleMachineAllocation[]>>({});
+  const [expandedScheduleId, setExpandedScheduleId] = useState("");
+  const [selectedWorkers, setSelectedWorkers] = useState<Record<string, string[]>>({});
+  const [selectedMachines, setSelectedMachines] = useState<Record<string, string[]>>({});
+  const [assigningResource, setAssigningResource] = useState("");
 
+  const loadResources = async () => {
+    const [workerResult, machineResult] = await Promise.all([
+      invoke<PlanningWorker[]>("list_workers"),
+      invoke<PlanningMachine[]>("list_machines"),
+    ]);
+    setWorkers(workerResult);
+    setMachines(machineResult);
+  };
+
+  const loadAllocations = async (items: ProductionSchedule[]) => {
+    const results = await Promise.all(
+      items.map(async (item) => {
+        const [assignedWorkers, assignedMachines] = await Promise.all([
+          invoke<ScheduleWorkerAllocation[]>("list_schedule_workers", {
+            scheduleId: item.id,
+          }),
+          invoke<ScheduleMachineAllocation[]>("list_schedule_machines", {
+            scheduleId: item.id,
+          }),
+        ]);
+
+        return {
+          id: item.id,
+          workers: assignedWorkers,
+          machines: assignedMachines,
+        };
+      })
+    );
+
+    const nextWorkers: Record<string, ScheduleWorkerAllocation[]> = {};
+    const nextMachines: Record<string, ScheduleMachineAllocation[]> = {};
+
+    results.forEach((item) => {
+      nextWorkers[item.id] = item.workers;
+      nextMachines[item.id] = item.machines;
+    });
+
+    setWorkerAllocations(nextWorkers);
+    setMachineAllocations(nextMachines);
+  };
   const loadSchedules = async (quiet = false) => {
     try {
       if (quiet) setRefreshing(true);
@@ -110,6 +199,10 @@ export default function Planning({ orders }: Props) {
         "list_production_schedules"
       );
       setSchedules(result);
+      await Promise.all([
+        loadResources(),
+        loadAllocations(result),
+      ]);
     } catch (err) {
       setError(String(err));
     } finally {
@@ -256,6 +349,81 @@ export default function Planning({ orders }: Props) {
     }
   };
 
+  const assignWorker = async (scheduleId: string) => {
+    const workerIds = selectedWorkers[scheduleId] || [];
+    if (workerIds.length === 0) {
+      setError("Please select at least one worker.");
+      return;
+    }
+
+    setAssigningResource(`${scheduleId}-worker`);
+    setError("");
+
+    try {
+      for (const workerId of workerIds) {
+        await invoke("assign_schedule_worker", { scheduleId, workerId });
+      }
+      await loadAllocations(schedules);
+      setSelectedWorkers((current) => ({ ...current, [scheduleId]: [] }));
+    } catch (err) {
+      setError(String(err));
+      await loadAllocations(schedules);
+    } finally {
+      setAssigningResource("");
+    }
+  };
+
+  const removeWorker = async (scheduleId: string, workerId: string) => {
+    setAssigningResource(`${scheduleId}-worker`);
+    setError("");
+
+    try {
+      await invoke("remove_schedule_worker", { scheduleId, workerId });
+      await loadAllocations(schedules);
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setAssigningResource("");
+    }
+  };
+
+  const assignMachine = async (scheduleId: string) => {
+    const machineIds = selectedMachines[scheduleId] || [];
+    if (machineIds.length === 0) {
+      setError("Please select at least one machine.");
+      return;
+    }
+
+    setAssigningResource(`${scheduleId}-machine`);
+    setError("");
+
+    try {
+      for (const machineId of machineIds) {
+        await invoke("assign_schedule_machine", { scheduleId, machineId });
+      }
+      await loadAllocations(schedules);
+      setSelectedMachines((current) => ({ ...current, [scheduleId]: [] }));
+    } catch (err) {
+      setError(String(err));
+      await loadAllocations(schedules);
+    } finally {
+      setAssigningResource("");
+    }
+  };
+
+  const removeMachine = async (scheduleId: string, machineId: string) => {
+    setAssigningResource(`${scheduleId}-machine`);
+    setError("");
+
+    try {
+      await invoke("remove_schedule_machine", { scheduleId, machineId });
+      await loadAllocations(schedules);
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setAssigningResource("");
+    }
+  };
   const selectedOrder = orders.find((order) => order.id === form.orderId);
 
   if (loading) {
@@ -442,7 +610,8 @@ export default function Planning({ orders }: Props) {
                   );
 
                   return (
-                    <tr key={item.id}>
+                    <Fragment key={item.id}>
+                    <tr>
                       <td>
                         <div className="planning-order-cell">
                           <strong>{item.product}</strong>
@@ -488,6 +657,15 @@ export default function Planning({ orders }: Props) {
                         <div className="production-row-actions">
                           <button
                             className="production-icon-button"
+                            onClick={() => setExpandedScheduleId(
+                              expandedScheduleId === item.id ? "" : item.id
+                            )}
+                            title="Manage worker and machine allocation"
+                          >
+                            <Factory size={13} />
+                          </button>
+                          <button
+                            className="production-icon-button"
                             onClick={() => openEdit(item)}
                             title="Edit schedule"
                           >
@@ -503,6 +681,155 @@ export default function Planning({ orders }: Props) {
                         </div>
                       </td>
                     </tr>
+                    {expandedScheduleId === item.id && (
+                      <tr className="planning-allocation-row">
+                        <td colSpan={7}>
+                          <div className="planning-allocation-panel">
+                            <div className="planning-allocation-section">
+                              <div className="planning-allocation-heading">
+                                <strong>Worker allocation</strong>
+                                <span>{(workerAllocations[item.id] || []).length} assigned</span>
+                              </div>
+
+                              <div className="planning-allocation-controls">
+                                <select
+                                  multiple
+                                  value={selectedWorkers[item.id] || []}
+                                  onChange={(event) =>
+                                    setSelectedWorkers((current) => ({
+                                      ...current,
+                                      [item.id]: Array.from(
+                                        event.target.selectedOptions,
+                                        (option) => option.value
+                                      ),
+                                    }))
+                                  }
+                                  aria-label="Select workers"
+                                >
+                                  {workers
+                                    .filter(
+                                      (worker) =>
+                                        worker.status === "Active" &&
+                                        !(workerAllocations[item.id] || []).some(
+                                          (assigned) => assigned.worker_id === worker.id
+                                        )
+                                    )
+                                    .map((worker) => (
+                                      <option key={worker.id} value={worker.id}>
+                                        {worker.employee_code} — {worker.name} ({worker.designation})
+                                      </option>
+                                    ))}
+                                </select>
+                                <button
+                                  className="button button-secondary"
+                                  onClick={() => void assignWorker(item.id)}
+                                  disabled={!(selectedWorkers[item.id] || []).length || assigningResource === `${item.id}-worker`}
+                                >
+                                  {assigningResource === `${item.id}-worker` ? "Please wait..." : "Assign worker"}
+                                </button>
+                              </div>
+
+                              {(workerAllocations[item.id] || []).length === 0 ? (
+                                <p className="planning-allocation-empty">No workers assigned to this schedule.</p>
+                              ) : (
+                                <div className="planning-allocation-list">
+                                  {(workerAllocations[item.id] || []).map((worker) => (
+                                    <div className="planning-allocation-item" key={worker.worker_id}>
+                                      <div>
+                                        <strong>{worker.worker_name}</strong>
+                                        <span>{worker.employee_code} · {worker.designation} · {worker.department}</span>
+                                      </div>
+                                      <button
+                                        className="production-icon-button danger"
+                                        onClick={() => void removeWorker(item.id, worker.worker_id)}
+                                        disabled={assigningResource === `${item.id}-worker`}
+                                        title="Remove worker"
+                                      >
+                                        <X size={13} />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="planning-allocation-section">
+                              <div className="planning-allocation-heading">
+                                <strong>Machine allocation</strong>
+                                <span>{(machineAllocations[item.id] || []).length} assigned</span>
+                              </div>
+
+                              <div className="planning-allocation-controls">
+                                <select
+                                  multiple
+                                  value={selectedMachines[item.id] || []}
+                                  onChange={(event) =>
+                                    setSelectedMachines((current) => ({
+                                      ...current,
+                                      [item.id]: Array.from(
+                                        event.target.selectedOptions,
+                                        (option) => option.value
+                                      ),
+                                    }))
+                                  }
+                                  aria-label="Select machines"
+                                >
+                                  {machines
+                                    .filter(
+                                      (machine) =>
+                                        (machine.status === "Active" || machine.status === "Idle") &&
+                                        !(machineAllocations[item.id] || []).some(
+                                          (assigned) => assigned.machine_id === machine.id
+                                        )
+                                    )
+                                    .map((machine) => (
+                                      <option key={machine.id} value={machine.id}>
+                                        {machine.machine_code} — {machine.name} ({machine.machine_type})
+                                      </option>
+                                    ))}
+                                </select>
+                                <button
+                                  className="button button-secondary"
+                                  onClick={() => void assignMachine(item.id)}
+                                  disabled={!(selectedMachines[item.id] || []).length || assigningResource === `${item.id}-machine`}
+                                >
+                                  {assigningResource === `${item.id}-machine` ? "Please wait..." : "Assign machine"}
+                                </button>
+                              </div>
+
+                              {(machineAllocations[item.id] || []).length === 0 ? (
+                                <p className="planning-allocation-empty">No machines assigned to this schedule.</p>
+                              ) : (
+                                <div className="planning-allocation-list">
+                                  {(machineAllocations[item.id] || []).map((machine) => (
+                                    <div className="planning-allocation-item" key={machine.machine_id}>
+                                      <div>
+                                        <strong>{machine.machine_name}</strong>
+                                        <span>
+                                          {machine.machine_code} · {machine.machine_type} · {machine.department}
+                                        </span>
+                                        <span>
+                                          Capacity: {formatNumber(machine.capacity_per_hour)} {machine.capacity_unit}/hour · {machine.status}
+                                        </span>
+                                      </div>
+                                      <button
+                                        className="production-icon-button danger"
+                                        onClick={() => void removeMachine(item.id, machine.machine_id)}
+                                        disabled={assigningResource === `${item.id}-machine`}
+                                        title="Remove machine"
+                                      >
+                                        <X size={13} />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                    </Fragment>
                   );
                 })}
               </tbody>

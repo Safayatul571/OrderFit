@@ -263,6 +263,29 @@ struct ProductionSchedule {
     created_at: String,
 }
 #[derive(Debug, Serialize, Deserialize)]
+struct ScheduleWorkerAllocation {
+    schedule_id: String,
+    worker_id: String,
+    employee_code: String,
+    worker_name: String,
+    designation: String,
+    department: String,
+    status: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ScheduleMachineAllocation {
+    schedule_id: String,
+    machine_id: String,
+    machine_code: String,
+    machine_name: String,
+    machine_type: String,
+    department: String,
+    capacity_per_hour: f64,
+    capacity_unit: String,
+    status: String,
+}
+#[derive(Debug, Serialize, Deserialize)]
 struct Material {
     id: String,
     sku: String,
@@ -752,6 +775,34 @@ fn initialize_database(app: &AppHandle) -> Result<(), String> {
                 ON production_schedules(start_date, target_date);
             CREATE INDEX IF NOT EXISTS idx_production_schedules_status
                 ON production_schedules(status);",
+        )
+        .map_err(|e| e.to_string())?;
+    // Production schedule resource allocations.
+    connection
+        .execute_batch(
+            "CREATE TABLE IF NOT EXISTS production_schedule_workers (
+                schedule_id TEXT NOT NULL,
+                worker_id TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY(schedule_id, worker_id),
+                FOREIGN KEY(schedule_id) REFERENCES production_schedules(id) ON DELETE CASCADE,
+                FOREIGN KEY(worker_id) REFERENCES workers(id) ON DELETE RESTRICT
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_schedule_workers_worker
+                ON production_schedule_workers(worker_id);
+
+            CREATE TABLE IF NOT EXISTS production_schedule_machines (
+                schedule_id TEXT NOT NULL,
+                machine_id TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY(schedule_id, machine_id),
+                FOREIGN KEY(schedule_id) REFERENCES production_schedules(id) ON DELETE CASCADE,
+                FOREIGN KEY(machine_id) REFERENCES machines(id) ON DELETE RESTRICT
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_schedule_machines_machine
+                ON production_schedule_machines(machine_id);",
         )
         .map_err(|e| e.to_string())?;
             // Authentication tables
@@ -4581,6 +4632,259 @@ fn list_production_schedules(app: AppHandle) -> Result<Vec<ProductionSchedule>, 
 }
 
 #[tauri::command]
+fn list_schedule_workers(
+    app: AppHandle,
+    schedule_id: String,
+) -> Result<Vec<ScheduleWorkerAllocation>, String> {
+    let connection = database_connection(&app)?;
+
+    let mut statement = connection
+        .prepare(
+            "SELECT a.schedule_id, w.id, w.employee_code, w.name,
+                    w.designation, w.department, w.status
+             FROM production_schedule_workers a
+             JOIN workers w ON w.id = a.worker_id
+             WHERE a.schedule_id = ?
+             ORDER BY w.name COLLATE NOCASE ASC",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let rows = statement
+        .query_map([schedule_id.as_str()], |row| {
+            Ok(ScheduleWorkerAllocation {
+                schedule_id: row.get(0)?,
+                worker_id: row.get(1)?,
+                employee_code: row.get(2)?,
+                worker_name: row.get(3)?,
+                designation: row.get(4)?,
+                department: row.get(5)?,
+                status: row.get(6)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut allocations = Vec::new();
+    for row in rows {
+        allocations.push(row.map_err(|e| e.to_string())?);
+    }
+
+    Ok(allocations)
+}
+
+#[tauri::command]
+fn list_schedule_machines(
+    app: AppHandle,
+    schedule_id: String,
+) -> Result<Vec<ScheduleMachineAllocation>, String> {
+    let connection = database_connection(&app)?;
+
+    let mut statement = connection
+        .prepare(
+            "SELECT a.schedule_id, m.id, m.machine_code, m.name,
+                    m.machine_type, m.department, m.capacity_per_hour,
+                    m.capacity_unit, m.status
+             FROM production_schedule_machines a
+             JOIN machines m ON m.id = a.machine_id
+             WHERE a.schedule_id = ?
+             ORDER BY m.name COLLATE NOCASE ASC",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let rows = statement
+        .query_map([schedule_id.as_str()], |row| {
+            Ok(ScheduleMachineAllocation {
+                schedule_id: row.get(0)?,
+                machine_id: row.get(1)?,
+                machine_code: row.get(2)?,
+                machine_name: row.get(3)?,
+                machine_type: row.get(4)?,
+                department: row.get(5)?,
+                capacity_per_hour: row.get(6)?,
+                capacity_unit: row.get(7)?,
+                status: row.get(8)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut allocations = Vec::new();
+    for row in rows {
+        allocations.push(row.map_err(|e| e.to_string())?);
+    }
+
+    Ok(allocations)
+}
+#[tauri::command]
+fn assign_schedule_worker(
+    app: AppHandle,
+    schedule_id: String,
+    worker_id: String,
+) -> Result<(), String> {
+    let connection = database_connection(&app)?;
+
+    let status: Option<String> = connection
+        .query_row(
+            "SELECT status FROM workers WHERE id = ?1",
+            [&worker_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    match status.as_deref() {
+        None => return Err("Worker not found.".into()),
+        Some("Active") => {}
+        Some(_) => return Err("Only active workers can be assigned.".into()),
+    }
+
+    let conflict: Option<(String, String, String)> = connection
+        .query_row(
+            "SELECT other.id, other.start_date, other.target_date
+             FROM production_schedule_workers allocation
+             JOIN production_schedules other ON other.id = allocation.schedule_id
+             JOIN production_schedules current ON current.id = ?2
+             WHERE allocation.worker_id = ?1
+               AND other.id != current.id
+               AND other.status != 'Completed'
+               AND other.start_date <= current.target_date
+               AND other.target_date >= current.start_date
+             LIMIT 1",
+            params![worker_id, schedule_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    if let Some((conflict_id, start, target)) = conflict {
+        return Err(format!(
+            "Worker has a scheduling conflict with schedule {conflict_id} ({start} to {target})."
+        ));
+    }
+
+    let changed = connection
+        .execute(
+            "INSERT OR IGNORE INTO production_schedule_workers
+                (schedule_id, worker_id)
+             VALUES (?1, ?2)",
+            params![schedule_id, worker_id],
+        )
+        .map_err(|e| format!("Could not assign worker: {e}"))?;
+
+    if changed == 0 {
+        return Err("This worker is already assigned to the schedule.".into());
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+fn remove_schedule_worker(
+    app: AppHandle,
+    schedule_id: String,
+    worker_id: String,
+) -> Result<(), String> {
+    let connection = database_connection(&app)?;
+
+    let changed = connection
+        .execute(
+            "DELETE FROM production_schedule_workers
+             WHERE schedule_id = ?1 AND worker_id = ?2",
+            params![schedule_id, worker_id],
+        )
+        .map_err(|e| e.to_string())?;
+
+    if changed == 0 {
+        return Err("Worker assignment was not found.".into());
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+fn assign_schedule_machine(
+    app: AppHandle,
+    schedule_id: String,
+    machine_id: String,
+) -> Result<(), String> {
+    let connection = database_connection(&app)?;
+
+    let status: Option<String> = connection
+        .query_row(
+            "SELECT status FROM machines WHERE id = ?1",
+            [&machine_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    match status.as_deref() {
+        None => return Err("Machine not found.".into()),
+        Some("Active") | Some("Idle") => {}
+        Some(_) => return Err("Only active or idle machines can be assigned.".into()),
+    }
+
+    let conflict: Option<(String, String, String)> = connection
+        .query_row(
+            "SELECT other.id, other.start_date, other.target_date
+             FROM production_schedule_machines allocation
+             JOIN production_schedules other ON other.id = allocation.schedule_id
+             JOIN production_schedules current ON current.id = ?2
+             WHERE allocation.machine_id = ?1
+               AND other.id != current.id
+               AND other.status != 'Completed'
+               AND other.start_date <= current.target_date
+               AND other.target_date >= current.start_date
+             LIMIT 1",
+            params![machine_id, schedule_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    if let Some((conflict_id, start, target)) = conflict {
+        return Err(format!(
+            "Machine has a scheduling conflict with schedule {conflict_id} ({start} to {target})."
+        ));
+    }
+
+    let changed = connection
+        .execute(
+            "INSERT OR IGNORE INTO production_schedule_machines
+                (schedule_id, machine_id)
+             VALUES (?1, ?2)",
+            params![schedule_id, machine_id],
+        )
+        .map_err(|e| format!("Could not assign machine: {e}"))?;
+
+    if changed == 0 {
+        return Err("This machine is already assigned to the schedule.".into());
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+fn remove_schedule_machine(
+    app: AppHandle,
+    schedule_id: String,
+    machine_id: String,
+) -> Result<(), String> {
+    let connection = database_connection(&app)?;
+
+    let changed = connection
+        .execute(
+            "DELETE FROM production_schedule_machines
+             WHERE schedule_id = ?1 AND machine_id = ?2",
+            params![schedule_id, machine_id],
+        )
+        .map_err(|e| e.to_string())?;
+
+    if changed == 0 {
+        return Err("Machine assignment was not found.".into());
+    }
+
+    Ok(())
+}
+#[tauri::command]
 fn create_production_schedule(
     app: AppHandle,
     order_id: String,
@@ -4807,6 +5111,12 @@ pub fn run() {
             update_production_entry,
             delete_production_entry,
             list_production_schedules,
+            list_schedule_workers,
+            list_schedule_machines,
+            assign_schedule_worker,
+            remove_schedule_worker,
+            assign_schedule_machine,
+            remove_schedule_machine,
             create_production_schedule,
             update_production_schedule,
             delete_production_schedule
