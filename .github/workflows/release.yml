@@ -36,8 +36,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: v__VERSION__
-          releaseName: "OrderFit v__VERSION__"
+          tagName: ${{ github.ref_name }}
+          releaseName: "OrderFit ${{ github.ref_name }}"
           releaseBody: "OrderFit Windows Desktop Application."
           releaseDraft: true
           prerelease: false
+
