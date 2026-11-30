@@ -8,6 +8,10 @@ import {
   FileSpreadsheet,
   FileText,
   Upload,
+  Pencil,
+  Trash2,
+  AlertTriangle,
+  X,
 } from "lucide-react";
 import FactoryDatasetImport from "./FactoryDatasetImport";
 
@@ -27,12 +31,42 @@ const exportDatasets = [
 type ExportDataset = (typeof exportDatasets)[number];
 
 export default function DataControl() {
-  const [activeTab, setActiveTab] = useState<"import" | "export">("import");
+  const [activeTab, setActiveTab] = useState<"import" | "export" | "edit">("import");
   const [selectedDataset, setSelectedDataset] = useState<ExportDataset["value"]>("workers");
   const [exportFormat, setExportFormat] = useState<"xlsx" | "csv">("xlsx");
   const [isExporting, setIsExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState("");
   const [exportError, setExportError] = useState("");
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteMessage, setDeleteMessage] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+
+  const handleDeleteAllData = async () => {
+    if (deleteConfirmation !== "DELETE ALL DATA") return;
+
+    setIsDeleting(true);
+    setDeleteError("");
+    setDeleteMessage("");
+
+    try {
+      await invoke("delete_all_operational_data");
+
+      setShowDeleteConfirm(false);
+      setDeleteConfirmation("");
+      setActiveTab("import");
+      setDeleteMessage(
+        "All operational data has been deleted. Admin account and settings were preserved."
+      );
+
+      window.dispatchEvent(new Event("orderfit:data-reset"));
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   const handleExport = async () => {
     setIsExporting(true);
@@ -124,6 +158,8 @@ export default function DataControl() {
           <h1>Data Control</h1>
           <p>Import factory datasets and export your existing database records.</p>
         </div>
+
+
       </div>
 
       <div className="data-control-tabs" role="tablist" aria-label="Data control actions">
@@ -148,11 +184,28 @@ export default function DataControl() {
           <Download size={16} />
           Export Dataset
         </button>
-      </div>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "edit"}
+          className={activeTab === "edit" ? "active" : ""}
+          onClick={() => setActiveTab("edit")}
+        >
+          <Pencil size={16} />
+          Edit Data
+        </button>      </div>
+
+      {deleteMessage && (
+        <p className="data-reset-success" role="status">{deleteMessage}</p>
+      )}
+
+      {deleteError && (
+        <p className="data-reset-error" role="alert">{deleteError}</p>
+      )}
 
       {activeTab === "import" ? (
         <FactoryDatasetImport />
-      ) : (
+      ) : activeTab === "export" ? (
         <section className="panel data-export-panel">
           <div className="panel-heading">
             <div>
@@ -230,7 +283,108 @@ export default function DataControl() {
             {isExporting ? "Exporting..." : "Export Dataset"}
           </button>
         </section>
+) : (
+        <section className="panel data-danger-panel">
+          <div className="data-danger-icon">
+            <AlertTriangle size={21} />
+          </div>
+          <div className="data-danger-copy">
+            <h2>Delete All Operational Data</h2>
+            <p>
+              Permanently clear factory records, including orders, production,
+              inventory, employees, machines, buyers, suppliers and related records.
+              Your Admin account and application settings will be preserved.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="button button-danger"
+            onClick={() => {
+              setDeleteConfirmation("");
+              setDeleteError("");
+              setShowDeleteConfirm(true);
+            }}
+          >
+            <Trash2 size={15} />
+            Delete All Data
+          </button>
+        </section>
+      )}
+      {showDeleteConfirm && (
+        <div className="modal-overlay">
+          <section
+            className="create-modal data-delete-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-data-title"
+          >
+            <div className="modal-heading">
+              <div>
+                <h2 id="delete-data-title">Confirm Data Deletion</h2>
+                <p>This action cannot be undone.</p>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Close"
+                onClick={() => setShowDeleteConfirm(false)}
+                disabled={isDeleting}
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="data-delete-warning">
+              <AlertTriangle size={19} />
+              <p>
+                All operational records will be permanently deleted.
+                Your Admin account and application settings will remain.
+                Export your data or create a database backup before proceeding.
+              </p>
+            </div>
+
+            <label htmlFor="delete-data-confirmation">
+              Type <strong>DELETE ALL DATA</strong> to confirm
+            </label>
+            <input
+              id="delete-data-confirmation"
+              type="text"
+              value={deleteConfirmation}
+              onChange={(event) => setDeleteConfirmation(event.target.value)}
+              placeholder="DELETE ALL DATA"
+              autoComplete="off"
+            />
+
+            {deleteError && (
+              <p className="data-reset-error" role="alert">{deleteError}</p>
+            )}
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => setShowDeleteConfirm(false)}
+                disabled={isDeleting}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="button button-danger"
+                onClick={handleDeleteAllData}
+                disabled={isDeleting || deleteConfirmation !== "DELETE ALL DATA"}
+              >
+                <Trash2 size={15} />
+                {isDeleting ? "Deleting..." : "Permanently Delete"}
+              </button>
+            </div>
+          </section>
+        </div>
       )}
     </section>
   );
 }
+
+
+
+

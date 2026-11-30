@@ -44,7 +44,6 @@ import {
 } from "lucide-react";
 import Production from "./Production";
 import Planning from "./Planning";
-import Materials from "./Materials";
 import InventoryTransactions from "./InventoryTransactions";
 import Suppliers from "./Suppliers";
 import Buyers from "./Buyers";
@@ -62,7 +61,6 @@ type PageKey =
   | "Buyers"
   | "Workers"
   | "Machines"
-  | "Materials"
   | "Suppliers"
   | "Purchase Orders"
   | "Inventory"
@@ -118,7 +116,6 @@ const navGroups = [
       { name: "Buyers" as PageKey, icon: Users },
       { name: "Workers" as PageKey, icon: ShieldCheck },
       { name: "Machines" as PageKey, icon: Wrench },
-      { name: "Materials" as PageKey, icon: Boxes },
       { name: "Suppliers" as PageKey, icon: Users },
       { name: "Purchase Orders" as PageKey, icon: ClipboardList },
       { name: "Inventory" as PageKey, icon: Truck },
@@ -295,7 +292,7 @@ const handleLogout = async () => {
   const [formBuyer, setFormBuyer] = useState("");
   const [formProduct, setFormProduct] = useState("");
   const [formQuantity, setFormQuantity] = useState("");
-  const [formDue, setFormDue] = useState("To be scheduled");
+  const [formDue, setFormDue] = useState("");
   const [formProgress, setFormProgress] = useState("0");
   const [formStatus, setFormStatus] = useState<OrderStatus>("On Track");
 
@@ -348,6 +345,20 @@ const loadProductionEntries = async () => {
     void loadProductionEntries();
   }
 }, [page, currentUser]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const handleDataReset = () => {
+      void loadOrders();
+      if (page === "Dashboard") {
+        void loadProductionEntries();
+      }
+    };
+
+    window.addEventListener("orderfit:data-reset", handleDataReset);
+    return () => window.removeEventListener("orderfit:data-reset", handleDataReset);
+  }, [currentUser, page]);
   // Search and filter.
   const filteredOrders = useMemo(
     () =>
@@ -370,7 +381,7 @@ const loadProductionEntries = async () => {
     setFormBuyer("");
     setFormProduct("");
     setFormQuantity("");
-    setFormDue("To be scheduled");
+    setFormDue("");
     setFormProgress("0");
     setFormStatus("On Track");
     setEditingOrder(null);
@@ -392,7 +403,9 @@ const loadProductionEntries = async () => {
     setFormQuantity(
       order.quantity.replace(/\s*pcs$/i, "").trim()
     );
-    setFormDue(order.due);
+    setFormDue(
+  /^\d{4}-\d{2}-\d{2}$/.test(order.due) ? order.due : ""
+);
     setFormProgress(String(order.progress));
     setFormStatus(order.status);
 
@@ -1437,7 +1450,7 @@ if (!currentUser) {
 
           <div className="deadline-details">
             <strong>{order.buyer}</strong>
-            <span>{order.id} · {order.product}</span>
+            <span>{order.id} Ã‚Â· {order.product}</span>
             <small>{order.quantity}</small>
           </div>
 
@@ -1522,7 +1535,7 @@ if (!currentUser) {
                         <div className="attention-copy">
                           <strong>Order delivery at risk</strong>
                           <span>
-                            {order.buyer} · {order.id}
+                            {order.buyer} Ã‚Â· {order.id}
                           </span>
                           <small>{order.due}</small>
                         </div>
@@ -1562,8 +1575,6 @@ if (!currentUser) {
             <Production orders={orders} />
           ) : page === "Planning" ? (
             <Planning orders={orders} />
-          ) : page === "Materials" ? (
-            <Materials />
           ) : page === "Machines" ? (
             <Machines />
           ) : page === "Workers" ? (
@@ -1586,7 +1597,7 @@ if (!currentUser) {
   onUserUpdated={setCurrentUser}
 />
 ) : page === "AccountSettings" ? (
-  <AccountSettings user={currentUser} />
+  <AccountSettings />
 ) : page === "PasswordSecurity" ? (
   <PasswordSecurity />
 ) : page === "Settings" ? (
@@ -1628,6 +1639,18 @@ if (!currentUser) {
                         </button>
                       ))}
                     </div>
+
+                    <div className="dashboard-search orders-search">
+                        <Search size={17} />
+                        <input
+                          type="search"
+                          value={query}
+                          onChange={(event) => setQuery(event.target.value)}
+                          placeholder="Search orders, buyers, products..."
+                          aria-label="Search orders"
+                        />
+                        <kbd>Search</kbd>
+                      </div>
 
                     <button
                       className="button button-primary"
@@ -1680,7 +1703,7 @@ if (!currentUser) {
 
           <footer className="footer">
             <span>
-              ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â© 2026 OrderFit. Manufacturing operations, made clearer.
+              Â© 2026 OrderFit. Manufacturing operations, made clearer.
             </span>
 
             <span>
@@ -1688,7 +1711,7 @@ if (!currentUser) {
               {databaseError
                 ? "Database connection issue"
                 : "Local workspace"}
-              <span className="footer-separator"> ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· </span>
+              <span className="footer-separator"> Â· </span>
               SQLite
             </span>
           </footer>
@@ -1788,10 +1811,10 @@ if (!currentUser) {
             <label>
               Due date / delivery schedule
               <input
-                value={formDue}
-                onChange={(e) => setFormDue(e.target.value)}
-                placeholder="e.g. 2026-12-30"
-              />
+  type="date"
+  value={formDue}
+  onChange={(e) => setFormDue(e.target.value)}
+/>
             </label>
 
             {editingOrder && (
@@ -2135,6 +2158,9 @@ function OrderTable({
 }
 
 export default App;
+
+
+
 
 
 

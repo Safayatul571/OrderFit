@@ -1,3 +1,4 @@
+﻿use std::collections::{HashMap, HashSet};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -452,7 +453,7 @@ fn database_connection(app: &AppHandle) -> Result<Connection, String> {
 }
 
 fn initialize_database(app: &AppHandle) -> Result<(), String> {
-    let connection = database_connection(app)?;
+    let mut connection = database_connection(app)?;
 
     connection
         .execute(
@@ -833,7 +834,10 @@ fn initialize_database(app: &AppHandle) -> Result<(), String> {
             CREATE INDEX IF NOT EXISTS idx_auth_sessions_expiry
                 ON auth_sessions(expires_at);",
         )
-        .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())?;
+
+    migrate_database(&mut connection)?;
+
     Ok(())
 }
 
@@ -3027,161 +3031,188 @@ fn delete_buyer(app: AppHandle, id: String) -> Result<(), String> {
 
     Ok(())
 }
-#[derive(Debug, Deserialize)]
-struct WorkerImportRow {
-    #[serde(default)]
-    employee_code: String,
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    phone: String,
-    #[serde(default)]
-    address: String,
-    #[serde(default)]
-    designation: String,
-    #[serde(default)]
-    department: String,
-    #[serde(default)]
-    skills: String,
-    #[serde(default)]
-    joining_date: String,
-    #[serde(default)]
-    status: String,
-    #[serde(default)]
-    notes: String,
+type DatasetImportRow = HashMap<String, String>;
+
+
+fn import_value_as_f64(value: &rusqlite::types::Value) -> f64 {
+    match value {
+        rusqlite::types::Value::Integer(number) => *number as f64,
+        rusqlite::types::Value::Real(number) => *number,
+        _ => 0.0,
+    }
+}
+fn dataset_text(row: &DatasetImportRow, key: &str) -> String {
+    row.get(key).map(|value| value.trim().to_string()).unwrap_or_default()
 }
 
-#[derive(Debug, Deserialize)]
-struct MachineImportRow {
-    #[serde(default)]
-    machine_code: String,
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    machine_type: String,
-    #[serde(default)]
-    brand: String,
-    #[serde(default)]
-    model: String,
-    #[serde(default)]
-    department: String,
-    #[serde(default)]
-    location: String,
-    #[serde(default)]
-    capacity_per_hour: String,
-    #[serde(default)]
-    capacity_unit: String,
-    #[serde(default)]
-    status: String,
-    #[serde(default)]
-    purchase_date: String,
-    #[serde(default)]
-    last_maintenance_date: String,
-    #[serde(default)]
-    next_maintenance_date: String,
-    #[serde(default)]
-    notes: String,
+fn dataset_number(row: &DatasetImportRow, key: &str, row_number: usize) -> Result<f64, String> {
+    let value = dataset_text(row, key);
+    if value.is_empty() { return Ok(0.0); }
+
+    let parsed = value.parse::<f64>()
+        .map_err(|_| format!("Row {row_number}: invalid numeric value for {key}."))?;
+
+    if !parsed.is_finite() {
+        return Err(format!("Row {row_number}: {key} must be finite."));
+    }
+    Ok(parsed)
+}
+
+fn dataset_integer(row: &DatasetImportRow, key: &str, row_number: usize) -> Result<i64, String> {
+    let value = dataset_text(row, key);
+    if value.is_empty() { return Ok(0); }
+
+    value.parse::<i64>()
+        .map_err(|_| format!("Row {row_number}: invalid integer value for {key}."))
+}
+
+fn dataset_quantity(value: &str, row_number: usize) -> Result<i64, String> {
+    let numeric: String = value.trim()
+        .chars()
+        .take_while(|character| character.is_ascii_digit())
+        .collect();
+
+    numeric.parse::<i64>()
+        .map_err(|_| format!("Row {row_number}: invalid order quantity '{value}'.")) 
+}
+
+fn import_dataset_record(
+    transaction: &rusqlite::Transaction<'_>,
+    table: &str,
+    key_column: &str,
+    key_value: &str,
+    generated_id: Option<String>,
+    fields: Vec<(&str, rusqlite::types::Value)>,
+) -> Result<bool, String> {
+    use rusqlite::types::Value;
+    use rusqlite::params_from_iter;
+
+    let columns: Vec<&str> = fields.iter().map(|(column, _)| *column).collect();
+    let select_sql = format!(
+        "SELECT {} FROM {table} WHERE {key_column} = ?1",
+        columns.join(", ")
+    );
+
+    let existing: Option<Vec<Value>> = transaction.query_row(
+        &select_sql,
+        [key_value],
+        |row| (0..columns.len())
+            .map(|index| row.get::<_, Value>(index))
+            .collect(),
+    ).optional().map_err(|error| error.to_string())?;
+
+    let incoming: Vec<Value> = fields.into_iter().map(|(_, value)| value).collect();
+
+    if let Some(existing_values) = existing {
+        if existing_values == incoming {
+            return Ok(false);
+        }
+
+        return Err(format!(
+            "Import conflict: {table} record '{key_value}' already exists with different data."
+        ));
+    }
+
+    let id = generated_id.unwrap_or_else(|| key_value.to_string());
+    let mut insert_columns = vec!["id"];
+    insert_columns.extend(columns.iter().copied());
+
+    let placeholders: Vec<String> = (1..=insert_columns.len())
+        .map(|index| format!("?{index}"))
+        .collect();
+
+    let insert_sql = format!(
+        "INSERT INTO {table} ({}) VALUES ({})",
+        insert_columns.join(", "),
+        placeholders.join(", ")
+    );
+
+    let mut values = vec![Value::Text(id)];
+    values.extend(incoming);
+
+    transaction.execute(&insert_sql, params_from_iter(values.iter()))
+        .map_err(|error| format!("Could not import {table} record '{key_value}': {error}"))?;
+
+    Ok(true)
 }
 
 #[derive(Debug, Serialize)]
 struct DatasetImportSummary {
+    buyers_added: usize,
+    buyers_skipped: usize,
     workers_added: usize,
-    workers_updated: usize,
+    workers_skipped: usize,
     machines_added: usize,
-    machines_updated: usize,
+    machines_skipped: usize,
+    materials_added: usize,
+    materials_skipped: usize,
+    suppliers_added: usize,
+    suppliers_skipped: usize,
+    purchase_orders_added: usize,
+    purchase_orders_skipped: usize,
+    purchase_order_items_added: usize,
+    purchase_order_items_skipped: usize,
+    purchase_order_receipts_added: usize,
+    purchase_order_receipts_skipped: usize,    orders_added: usize,
+    orders_skipped: usize,
+    production_entries_added: usize,
+    production_entries_skipped: usize,
+    inventory_transactions_added: usize,
+    inventory_transactions_skipped: usize,
+    production_schedules_added: usize,
+    production_schedules_skipped: usize,
     backup_file: String,
 }
 
 #[tauri::command]
 fn import_factory_dataset(
     app: AppHandle,
-    workers: Vec<WorkerImportRow>,
-    machines: Vec<MachineImportRow>,
+    buyers: Vec<DatasetImportRow>,
+    workers: Vec<DatasetImportRow>,
+    machines: Vec<DatasetImportRow>,
+    materials: Vec<DatasetImportRow>,
+    suppliers: Vec<DatasetImportRow>,
+    purchase_orders: Vec<DatasetImportRow>,
+    purchase_order_items: Vec<DatasetImportRow>,
+    purchase_order_receipts: Vec<DatasetImportRow>,    orders: Vec<DatasetImportRow>,
+    production_entries: Vec<DatasetImportRow>,
+    inventory_transactions: Vec<DatasetImportRow>,
+    production_schedules: Vec<DatasetImportRow>,
 ) -> Result<DatasetImportSummary, String> {
-    if workers.is_empty() && machines.is_empty() {
-        return Err("No employee or machine records were provided.".into());
+    use rusqlite::types::Value;
+
+    let total = buyers.len()
+        + workers.len()
+        + machines.len()
+        + materials.len()
+        + suppliers.len()
+        + purchase_orders.len()
+        + purchase_order_items.len()
+        + purchase_order_receipts.len()        + orders.len()
+        + production_entries.len()
+        + inventory_transactions.len()
+        + production_schedules.len();
+
+    if total == 0 {
+        return Err("No factory dataset records were provided.".into());
     }
 
-    // Validate the complete dataset before changing the database.
-    let mut worker_codes = std::collections::HashSet::new();
+    let text = |row: &DatasetImportRow, key: &str| {
+        Value::Text(dataset_text(row, key))
+    };
 
-    for (index, worker) in workers.iter().enumerate() {
-        let code = worker.employee_code.trim().to_lowercase();
+    let number = |row: &DatasetImportRow, key: &str, index: usize| {
+        dataset_number(row, key, index)
+            .map(Value::Real)
+    };
 
-        if code.is_empty() {
-            return Err(format!("Employee row {}: employee code is required.", index + 2));
-        }
+    let integer = |row: &DatasetImportRow, key: &str, index: usize| {
+        dataset_integer(row, key, index)
+            .map(Value::Integer)
+    };
 
-        if worker.name.trim().is_empty() {
-            return Err(format!("Employee row {}: name is required.", index + 2));
-        }
-
-        if !worker_codes.insert(code) {
-            return Err(format!("Employee row {}: duplicate employee code.", index + 2));
-        }
-
-        let status = if worker.status.trim().is_empty() {
-            "active"
-        } else {
-            worker.status.trim()
-        };
-
-        if !["active", "inactive", "on leave"]
-            .contains(&status.to_lowercase().as_str())
-        {
-            return Err(format!("Employee row {}: invalid status.", index + 2));
-        }
-    }
-
-    let mut machine_codes = std::collections::HashSet::new();
-
-    for (index, machine) in machines.iter().enumerate() {
-        let code = machine.machine_code.trim().to_lowercase();
-
-        if code.is_empty() {
-            return Err(format!("Machine row {}: machine code is required.", index + 2));
-        }
-
-        if machine.name.trim().is_empty() {
-            return Err(format!("Machine row {}: name is required.", index + 2));
-        }
-
-        if machine.machine_type.trim().is_empty() {
-            return Err(format!("Machine row {}: machine type is required.", index + 2));
-        }
-
-        if !machine_codes.insert(code) {
-            return Err(format!("Machine row {}: duplicate machine code.", index + 2));
-        }
-
-        let capacity = if machine.capacity_per_hour.trim().is_empty() {
-            0.0
-        } else {
-            machine.capacity_per_hour.trim().parse::<f64>()
-                .map_err(|_| format!("Machine row {}: invalid capacity per hour.", index + 2))?
-        };
-
-        if !capacity.is_finite() || capacity < 0.0 {
-            return Err(format!("Machine row {}: capacity must be a non-negative number.", index + 2));
-        }
-
-        let status = if machine.status.trim().is_empty() {
-            "active"
-        } else {
-            machine.status.trim()
-        };
-
-        if !["active", "idle", "maintenance", "inactive"]
-            .contains(&status.to_lowercase().as_str())
-        {
-            return Err(format!("Machine row {}: invalid status.", index + 2));
-        }
-    }
-
-    // Open the actual application database.
     let mut connection = database_connection(&app)?;
 
-    // Create a consistent database backup before importing.
     let app_directory = app.path().app_data_dir()
         .map_err(|error| error.to_string())?;
 
@@ -3207,160 +3238,509 @@ fn import_factory_dataset(
         "VACUUM INTO '{backup_sql_path}';"
     )).map_err(|error| format!("Could not create database backup: {error}"))?;
 
-    // One transaction ensures all-or-nothing import.
     let transaction = connection.transaction_with_behavior(
         rusqlite::TransactionBehavior::Immediate
     ).map_err(|error| error.to_string())?;
 
     let mut summary = DatasetImportSummary {
-        workers_added: 0,
-        workers_updated: 0,
-        machines_added: 0,
-        machines_updated: 0,
+        buyers_added: 0, buyers_skipped: 0,
+        workers_added: 0, workers_skipped: 0,
+        machines_added: 0, machines_skipped: 0,
+        materials_added: 0, materials_skipped: 0,
+        suppliers_added: 0, suppliers_skipped: 0,
+        purchase_orders_added: 0, purchase_orders_skipped: 0,
+        purchase_order_items_added: 0, purchase_order_items_skipped: 0,
+        purchase_order_receipts_added: 0, purchase_order_receipts_skipped: 0,        orders_added: 0, orders_skipped: 0,
+        production_entries_added: 0, production_entries_skipped: 0,
+        inventory_transactions_added: 0, inventory_transactions_skipped: 0,
+        production_schedules_added: 0, production_schedules_skipped: 0,
         backup_file: backup_path.to_string_lossy().to_string(),
     };
 
-    for worker in &workers {
-        let code = worker.employee_code.trim();
-        let status = if worker.status.trim().is_empty() {
-            "Active"
-        } else {
-            match worker.status.trim().to_lowercase().as_str() {
-                "active" => "Active",
-                "inactive" => "Inactive",
-                "on leave" => "On Leave",
-                _ => unreachable!(),
-            }
-        };
+    // 1. Buyers
+    for (i, row) in buyers.iter().enumerate() {
+        let line = i + 2;
+        let id = dataset_text(row, "buyer_id");
+        let name = dataset_text(row, "name");
 
-        let exists: i64 = transaction.query_row(
-            "SELECT EXISTS(SELECT 1 FROM workers WHERE employee_code = ?1)",
-            params![code],
-            |row| row.get(0),
-        ).map_err(|error| error.to_string())?;
-
-        if exists == 1 {
-            transaction.execute(
-                "UPDATE workers SET
-                    name = ?1, phone = ?2, address = ?3,
-                    designation = ?4, department = ?5, skills = ?6,
-                    joining_date = ?7, status = ?8, notes = ?9
-                 WHERE employee_code = ?10",
-                params![
-                    worker.name.trim(), worker.phone.trim(),
-                    worker.address.trim(), worker.designation.trim(),
-                    worker.department.trim(), worker.skills.trim(),
-                    worker.joining_date.trim(), status,
-                    worker.notes.trim(), code
-                ],
-            ).map_err(|error| format!("Could not update employee {code}: {error}"))?;
-
-            summary.workers_updated += 1;
-        } else {
-            let id = generate_secure_id("worker")?;
-
-            transaction.execute(
-                "INSERT INTO workers (
-                    id, employee_code, name, phone, address,
-                    designation, department, skills, joining_date,
-                    status, notes
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-                params![
-                    id, code, worker.name.trim(), worker.phone.trim(),
-                    worker.address.trim(), worker.designation.trim(),
-                    worker.department.trim(), worker.skills.trim(),
-                    worker.joining_date.trim(), status, worker.notes.trim()
-                ],
-            ).map_err(|error| format!("Could not add employee {code}: {error}"))?;
-
-            summary.workers_added += 1;
+        if id.is_empty() || name.is_empty() {
+            return Err(format!("Buyer row {line}: buyer_id and name are required."));
         }
+
+        let added = import_dataset_record(
+            &transaction, "buyers", "id", &id, None,
+            vec![
+                ("name", Value::Text(name)),
+                ("contact_person", text(row, "contact_person")),
+                ("email", text(row, "email")),
+                ("phone", text(row, "phone")),
+                ("country", text(row, "country")),
+                ("address", text(row, "address")),
+                ("notes", text(row, "notes")),
+            ],
+        )?;
+
+        if added { summary.buyers_added += 1; }
+        else { summary.buyers_skipped += 1; }
     }
 
-    for machine in &machines {
-        let code = machine.machine_code.trim();
+    // 2. Workers
+    for (i, row) in workers.iter().enumerate() {
+        let line = i + 2;
+        let code = dataset_text(row, "employee_code");
+        let name = dataset_text(row, "name");
 
-        let capacity = if machine.capacity_per_hour.trim().is_empty() {
-            0.0
-        } else {
-            machine.capacity_per_hour.trim().parse::<f64>()
-                .map_err(|error| error.to_string())?
-        };
-
-        let status = if machine.status.trim().is_empty() {
-            "Active"
-        } else {
-            match machine.status.trim().to_lowercase().as_str() {
-                "active" => "Active",
-                "idle" => "Idle",
-                "maintenance" => "Maintenance",
-                "inactive" => "Inactive",
-                _ => unreachable!(),
-            }
-        };
-
-        let capacity_unit = if machine.capacity_unit.trim().is_empty() {
-            "pcs"
-        } else {
-            machine.capacity_unit.trim()
-        };
-
-        let exists: i64 = transaction.query_row(
-            "SELECT EXISTS(SELECT 1 FROM machines WHERE machine_code = ?1)",
-            params![code],
-            |row| row.get(0),
-        ).map_err(|error| error.to_string())?;
-
-        if exists == 1 {
-            transaction.execute(
-                "UPDATE machines SET
-                    name = ?1, machine_type = ?2, brand = ?3,
-                    model = ?4, department = ?5, location = ?6,
-                    capacity_per_hour = ?7, capacity_unit = ?8,
-                    status = ?9, purchase_date = ?10,
-                    last_maintenance_date = ?11,
-                    next_maintenance_date = ?12, notes = ?13
-                 WHERE machine_code = ?14",
-                params![
-                    machine.name.trim(), machine.machine_type.trim(),
-                    machine.brand.trim(), machine.model.trim(),
-                    machine.department.trim(), machine.location.trim(),
-                    capacity, capacity_unit, status,
-                    machine.purchase_date.trim(),
-                    machine.last_maintenance_date.trim(),
-                    machine.next_maintenance_date.trim(),
-                    machine.notes.trim(), code
-                ],
-            ).map_err(|error| format!("Could not update machine {code}: {error}"))?;
-
-            summary.machines_updated += 1;
-        } else {
-            let id = generate_secure_id("machine")?;
-
-            transaction.execute(
-                "INSERT INTO machines (
-                    id, machine_code, name, machine_type, brand,
-                    model, department, location, capacity_per_hour,
-                    capacity_unit, status, purchase_date,
-                    last_maintenance_date, next_maintenance_date, notes
-                ) VALUES (
-                    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
-                    ?10, ?11, ?12, ?13, ?14, ?15
-                )",
-                params![
-                    id, code, machine.name.trim(), machine.machine_type.trim(),
-                    machine.brand.trim(), machine.model.trim(),
-                    machine.department.trim(), machine.location.trim(),
-                    capacity, capacity_unit, status,
-                    machine.purchase_date.trim(),
-                    machine.last_maintenance_date.trim(),
-                    machine.next_maintenance_date.trim(),
-                    machine.notes.trim()
-                ],
-            ).map_err(|error| format!("Could not add machine {code}: {error}"))?;
-
-            summary.machines_added += 1;
+        if code.is_empty() || name.is_empty() {
+            return Err(format!("Worker row {line}: employee_code and name are required."));
         }
+
+        let status = match dataset_text(row, "status").to_lowercase().as_str() {
+            "" | "active" => "Active",
+            "inactive" => "Inactive",
+            "on leave" => "On Leave",
+            _ => return Err(format!("Worker row {line}: invalid status.")),
+        };
+
+        let daily_capacity = number(row, "daily_capacity", line)?;
+        let salary = number(row, "salary", line)?;
+
+        if import_value_as_f64(&daily_capacity) < 0.0
+            || import_value_as_f64(&salary) < 0.0 {
+            return Err(format!("Worker row {line}: capacity and salary cannot be negative."));
+        }
+
+        let added = import_dataset_record(
+            &transaction, "workers", "employee_code", &code,
+            Some(generate_secure_id("worker")?),
+            vec![
+                ("employee_code", Value::Text(code.clone())),
+                ("name", Value::Text(name)),
+                ("phone", text(row, "phone")),
+                ("address", text(row, "address")),
+                ("designation", text(row, "designation")),
+                ("department", text(row, "department")),
+                ("skills", text(row, "skills")),
+                ("joining_date", text(row, "joining_date")),
+                ("status", Value::Text(status.to_string())),
+                ("notes", text(row, "notes")),
+                ("daily_capacity", daily_capacity),
+                ("salary", salary),
+                ("shift", text(row, "shift")),
+            ],
+        )?;
+
+        if added { summary.workers_added += 1; }
+        else { summary.workers_skipped += 1; }
+    }
+
+    // 3. Machines
+    for (i, row) in machines.iter().enumerate() {
+        let line = i + 2;
+        let code = dataset_text(row, "machine_code");
+        let name = dataset_text(row, "name");
+        let machine_type = dataset_text(row, "machine_type");
+
+        if code.is_empty() || name.is_empty() || machine_type.is_empty() {
+            return Err(format!("Machine row {line}: code, name and type are required."));
+        }
+
+        let status = match dataset_text(row, "status").to_lowercase().as_str() {
+            "" | "active" => "Active",
+            "running" => "Active",
+            "idle" => "Idle",
+            "maintenance" => "Maintenance",
+            "inactive" => "Inactive",
+            _ => return Err(format!("Machine row {line}: invalid status.")),
+        };
+
+        let hourly = number(row, "capacity_per_hour", line)?;
+        let daily = number(row, "capacity_per_day", line)?;
+
+        if import_value_as_f64(&hourly) < 0.0
+            || import_value_as_f64(&daily) < 0.0 {
+            return Err(format!("Machine row {line}: capacities cannot be negative."));
+        }
+
+        let unit = dataset_text(row, "capacity_unit");
+        let unit = if unit.is_empty() { "pcs".to_string() } else { unit };
+
+        let added = import_dataset_record(
+            &transaction, "machines", "machine_code", &code,
+            Some(generate_secure_id("machine")?),
+            vec![
+                ("machine_code", Value::Text(code.clone())),
+                ("name", Value::Text(name)),
+                ("machine_type", Value::Text(machine_type)),
+                ("brand", text(row, "brand")),
+                ("model", text(row, "model")),
+                ("department", text(row, "department")),
+                ("location", text(row, "location")),
+                ("capacity_per_hour", hourly),
+                ("capacity_per_day", daily),
+                ("capacity_unit", Value::Text(unit)),
+                ("status", Value::Text(status.to_string())),
+                ("purchase_date", text(row, "purchase_date")),
+                ("last_maintenance_date", text(row, "last_maintenance_date")),
+                ("next_maintenance_date", text(row, "next_maintenance_date")),
+                ("notes", text(row, "notes")),
+            ],
+        )?;
+
+        if added { summary.machines_added += 1; }
+        else { summary.machines_skipped += 1; }
+    }
+
+    // 4. Materials. Current stock is derived from the inventory ledger.
+    for (i, row) in materials.iter().enumerate() {
+        let line = i + 2;
+        let id = dataset_text(row, "material_id");
+        let sku = dataset_text(row, "sku");
+
+        if id.is_empty() || sku.is_empty()
+            || dataset_text(row, "name").is_empty()
+            || dataset_text(row, "category").is_empty()
+            || dataset_text(row, "unit").is_empty() {
+            return Err(format!("Material row {line}: required fields are missing."));
+        }
+
+        let minimum = number(row, "minimum_stock", line)?;
+        if import_value_as_f64(&minimum) < 0.0 {
+            return Err(format!("Material row {line}: minimum_stock cannot be negative."));
+        }
+
+        let added = import_dataset_record(
+            &transaction, "materials", "id", &id, None,
+            vec![
+                ("sku", Value::Text(sku)),
+                ("name", text(row, "name")),
+                ("category", text(row, "category")),
+                ("unit", text(row, "unit")),
+                ("minimum_stock", minimum),
+                ("notes", text(row, "notes")),
+            ],
+        )?;
+
+        if added { summary.materials_added += 1; }
+        else { summary.materials_skipped += 1; }
+    }
+
+// 5. Suppliers
+    for (i, row) in suppliers.iter().enumerate() {
+        let line = i + 2;
+        let id = dataset_text(row, "supplier_id");
+        let name = dataset_text(row, "name");
+
+        if id.is_empty() || name.is_empty() {
+            return Err(format!("Supplier row {line}: supplier_id and name are required."));
+        }
+
+        let added = import_dataset_record(
+            &transaction, "suppliers", "id", &id, None,
+            vec![
+                ("name", Value::Text(name)),
+                ("contact_person", text(row, "contact_person")),
+                ("phone", text(row, "phone")),
+                ("email", text(row, "email")),
+                ("address", text(row, "address")),
+                ("notes", text(row, "notes")),
+            ],
+        )?;
+
+        if added { summary.suppliers_added += 1; }
+        else { summary.suppliers_skipped += 1; }
+    }
+
+    // 6. Purchase orders
+    for (i, row) in purchase_orders.iter().enumerate() {
+        let line = i + 2;
+        let id = dataset_text(row, "id");
+        let po_number = dataset_text(row, "po_number");
+        let supplier_id = dataset_text(row, "supplier_id");
+        let order_date = dataset_text(row, "order_date");
+
+        let status = match dataset_text(row, "status").to_lowercase().as_str() {
+            "" | "draft" => "Draft",
+            "pending" => "Pending",
+            "ordered" => "Ordered",
+            "partially received" => "Partially Received",
+            "received" => "Received",
+            "cancelled" => "Cancelled",
+            _ => return Err(format!("Purchase order row {line}: invalid status.")),
+        };
+
+        if id.is_empty() || po_number.is_empty()
+            || supplier_id.is_empty() || order_date.is_empty() {
+            return Err(format!("Purchase order row {line}: required fields are missing."));
+        }
+
+        let added = import_dataset_record(
+            &transaction, "purchase_orders", "id", &id, None,
+            vec![
+                ("po_number", Value::Text(po_number)),
+                ("supplier_id", Value::Text(supplier_id)),
+                ("order_date", Value::Text(order_date)),
+                ("expected_delivery_date", text(row, "expected_delivery_date")),
+                ("status", Value::Text(status.to_string())),
+                ("notes", text(row, "notes")),
+            ],
+        )?;
+
+        if added { summary.purchase_orders_added += 1; }
+        else { summary.purchase_orders_skipped += 1; }
+    }
+
+    // 7. Purchase order items
+    for (i, row) in purchase_order_items.iter().enumerate() {
+        let line = i + 2;
+        let id = dataset_text(row, "id");
+        let po_id = dataset_text(row, "purchase_order_id");
+        let material_id = dataset_text(row, "material_id");
+        let ordered = number(row, "ordered_quantity", line)?;
+        let received = number(row, "received_quantity", line)?;
+        let price = number(row, "unit_price", line)?;
+
+        let ordered_value = import_value_as_f64(&ordered);
+        let received_value = import_value_as_f64(&received);
+        let price_value = import_value_as_f64(&price);
+
+        if id.is_empty() || po_id.is_empty() || material_id.is_empty()
+            || ordered_value <= 0.0 || received_value < 0.0
+            || received_value > ordered_value || price_value < 0.0 {
+            return Err(format!("Purchase order item row {line}: invalid required fields or quantities."));
+        }
+
+        let added = import_dataset_record(
+            &transaction, "purchase_order_items", "id", &id, None,
+            vec![
+                ("purchase_order_id", Value::Text(po_id)),
+                ("material_id", Value::Text(material_id)),
+                ("ordered_quantity", ordered),
+                ("received_quantity", received),
+                ("unit_price", price),
+            ],
+        )?;
+
+        if added { summary.purchase_order_items_added += 1; }
+        else { summary.purchase_order_items_skipped += 1; }
+    }
+
+    // 8. Orders
+    for (i, row) in orders.iter().enumerate() {
+        let line = i + 2;
+        let id = dataset_text(row, "order_id");
+        let buyer_id = dataset_text(row, "buyer_id");
+        let quantity = dataset_text(row, "quantity");
+        let due = dataset_text(row, "due");
+        let progress = dataset_integer(row, "progress", line)?;
+
+        if id.is_empty() || dataset_text(row, "product").is_empty()
+            || quantity.is_empty() || due.is_empty() {
+            return Err(format!("Order row {line}: required fields are missing."));
+        }
+
+        if !(0..=100).contains(&progress) {
+            return Err(format!("Order row {line}: progress must be between 0 and 100."));
+        }
+
+        let status = match dataset_text(row, "status").to_lowercase().as_str() {
+            "" | "on track" => "On Track",
+            "at risk" => "At Risk",
+            "completed" => "Completed",
+            _ => return Err(format!("Order row {line}: invalid status.")),
+        };
+
+        let buyer_name = dataset_text(row, "buyer");
+        let buyer_id_value = if buyer_id.is_empty() {
+            Value::Null
+        } else {
+            Value::Text(buyer_id)
+        };
+
+        let added = import_dataset_record(
+            &transaction, "orders", "id", &id, None,
+            vec![
+                ("buyer", Value::Text(buyer_name)),
+                ("product", text(row, "product")),
+                ("quantity", Value::Text(quantity)),
+                ("due", Value::Text(due)),
+                ("progress", Value::Integer(progress)),
+                ("status", Value::Text(status.to_string())),
+                ("buyer_id", buyer_id_value),
+                ("order_date", text(row, "order_date")),
+                ("unit_price", number(row, "unit_price", line)?),
+                ("notes", text(row, "notes")),
+            ],
+        )?;
+
+        if added { summary.orders_added += 1; }
+        else { summary.orders_skipped += 1; }
+    }
+
+    // 6. Production entries. Historical quantities are preserved as events.
+    for (i, row) in production_entries.iter().enumerate() {
+        let line = i + 2;
+        let id = dataset_text(row, "production_id");
+        let order_id = dataset_text(row, "order_id");
+        let stage = dataset_text(row, "stage");
+        let quantity = dataset_integer(row, "completed_quantity", line)?;
+
+        if id.is_empty() || order_id.is_empty() || quantity <= 0 {
+            return Err(format!("Production entry row {line}: invalid required fields."));
+        }
+
+        if !["Cutting", "Sewing", "Finishing", "QC"].contains(&stage.as_str()) {
+            return Err(format!("Production entry row {line}: invalid stage."));
+        }
+
+        let added = import_dataset_record(
+            &transaction, "production_entries", "id", &id, None,
+            vec![
+                ("order_id", Value::Text(order_id)),
+                ("stage", Value::Text(stage)),
+                ("completed_quantity", Value::Integer(quantity)),
+                ("production_date", text(row, "production_date")),
+                ("notes", text(row, "notes")),
+            ],
+        )?;
+
+        if added { summary.production_entries_added += 1; }
+        else { summary.production_entries_skipped += 1; }
+    }
+
+    // 7. Inventory transactions. Stock Out is negative in the ledger.
+    for (i, row) in inventory_transactions.iter().enumerate() {
+        let line = i + 2;
+        let id = dataset_text(row, "transaction_id");
+        let material_id = dataset_text(row, "material_id");
+        let transaction_type = dataset_text(row, "transaction_type");
+        let quantity = number(row, "quantity", line)?;
+
+        if id.is_empty() || material_id.is_empty() || import_value_as_f64(&quantity) <= 0.0 {
+            return Err(format!("Inventory transaction row {line}: invalid required fields."));
+        }
+
+        let signed_quantity = match transaction_type.as_str() {
+            "Stock In" | "Adjustment" => import_value_as_f64(&quantity),
+            "Stock Out" => -import_value_as_f64(&quantity),
+            _ => return Err(format!("Inventory transaction row {line}: invalid transaction type.")),
+        };
+
+        let added = import_dataset_record(
+            &transaction, "inventory_transactions", "id", &id, None,
+            vec![
+                ("material_id", Value::Text(material_id)),
+                ("transaction_type", Value::Text(transaction_type)),
+                ("quantity_change", Value::Real(signed_quantity)),
+                ("transaction_date", text(row, "transaction_date")),
+                ("reference", text(row, "reference")),
+                ("notes", text(row, "notes")),
+            ],
+        )?;
+
+        if added { summary.inventory_transactions_added += 1; }
+        else { summary.inventory_transactions_skipped += 1; }
+    }
+
+    // 10. Purchase order receipts. Stock is already recorded in the inventory ledger.
+    for (i, row) in purchase_order_receipts.iter().enumerate() {
+        let line = i + 2;
+        let id = dataset_text(row, "id");
+        let item_id = dataset_text(row, "purchase_order_item_id");
+        let inventory_id = dataset_text(row, "inventory_transaction_id");
+        let quantity = number(row, "quantity_received", line)?;
+        let quantity_value = import_value_as_f64(&quantity);
+        let receipt_date = dataset_text(row, "receipt_date");
+
+        if id.is_empty() || item_id.is_empty() || inventory_id.is_empty()
+            || receipt_date.is_empty() || quantity_value <= 0.0 {
+            return Err(format!("Purchase order receipt row {line}: required fields are missing or invalid."));
+        }
+
+        let item_material: String = transaction.query_row(
+            "SELECT material_id FROM purchase_order_items WHERE id = ?1",
+            [&item_id],
+            |record| record.get(0),
+        ).map_err(|_| format!("Purchase order receipt row {line}: item '{item_id}' was not found."))?;
+
+        let (transaction_material, transaction_type, transaction_quantity): (String, String, f64) =
+            transaction.query_row(
+                "SELECT material_id, transaction_type, quantity_change
+                 FROM inventory_transactions WHERE id = ?1",
+                [&inventory_id],
+                |record| Ok((record.get(0)?, record.get(1)?, record.get(2)?)),
+            ).map_err(|_| format!("Purchase order receipt row {line}: inventory transaction '{inventory_id}' was not found."))?;
+
+        if transaction_type != "Stock In"
+            || transaction_material != item_material
+            || (transaction_quantity - quantity_value).abs() > 0.000001 {
+            return Err(format!("Purchase order receipt row {line}: linked transaction must be a matching Stock In for the same material and quantity."));
+        }
+
+        let added = import_dataset_record(
+            &transaction, "purchase_order_receipts", "id", &id, None,
+            vec![
+                ("purchase_order_item_id", Value::Text(item_id)),
+                ("quantity_received", quantity),
+                ("receipt_date", Value::Text(receipt_date)),
+                ("inventory_transaction_id", Value::Text(inventory_id)),
+                ("notes", text(row, "notes")),
+            ],
+        )?;
+
+        if added { summary.purchase_order_receipts_added += 1; }
+        else { summary.purchase_order_receipts_skipped += 1; }
+    }
+
+    // 11. Production schedules. Planned quantity comes from the linked order.
+    for (i, row) in production_schedules.iter().enumerate() {
+        let line = i + 2;
+        let id = dataset_text(row, "schedule_id");
+        let order_id = dataset_text(row, "order_id");
+        let stage = dataset_text(row, "stage");
+
+        if id.is_empty() || order_id.is_empty() {
+            return Err(format!("Schedule row {line}: schedule_id and order_id are required."));
+        }
+
+        if !["Cutting", "Sewing", "Finishing", "QC"].contains(&stage.as_str()) {
+            return Err(format!("Schedule row {line}: invalid stage."));
+        }
+
+        let order_quantity: String = transaction.query_row(
+            "SELECT quantity FROM orders WHERE id = ?1",
+            [&order_id],
+            |record| record.get(0),
+        ).map_err(|_| format!("Schedule row {line}: linked order '{order_id}' was not found."))?;
+
+        let planned_quantity = dataset_quantity(&order_quantity, line)?;
+        if planned_quantity <= 0 {
+            return Err(format!("Schedule row {line}: linked order quantity is invalid."));
+        }
+
+        let workers_count = dataset_integer(row, "assigned_workers", line)?;
+        let machines_count = dataset_integer(row, "assigned_machines", line)?;
+
+        if workers_count < 0 || machines_count < 0 {
+            return Err(format!("Schedule row {line}: assigned counts cannot be negative."));
+        }
+
+        let added = import_dataset_record(
+            &transaction, "production_schedules", "id", &id, None,
+            vec![
+                ("order_id", Value::Text(order_id)),
+                ("stage", Value::Text(stage)),
+                ("planned_quantity", Value::Integer(planned_quantity)),
+                ("start_date", text(row, "start_date")),
+                ("target_date", text(row, "target_date")),
+                ("status", Value::Text("Planned".to_string())),
+                ("notes", text(row, "notes")),
+                ("assigned_workers_count", Value::Integer(workers_count)),
+                ("assigned_machines_count", Value::Integer(machines_count)),
+            ],
+        )?;
+
+        if added { summary.production_schedules_added += 1; }
+        else { summary.production_schedules_skipped += 1; }
     }
 
     transaction.commit()
@@ -4401,6 +4781,10 @@ fn create_production_entry(
         return Err("Production date is required.".into());
     }
 
+    if !is_valid_schedule_date(production_date.trim()) {
+        return Err("Invalid production date. Use a valid YYYY-MM-DD date.".into());
+    }
+
     let connection = database_connection(&app)?;
 
     validate_production_quantity(&connection, &order_id, &stage, completed_quantity, None)?;
@@ -4467,6 +4851,10 @@ fn update_production_entry(
 
     if production_date.trim().is_empty() {
         return Err("Production date is required.".into());
+    }
+
+    if !is_valid_schedule_date(production_date.trim()) {
+        return Err("Invalid production date. Use a valid YYYY-MM-DD date.".into());
     }
 
     let connection = database_connection(&app)?;
@@ -5017,6 +5405,43 @@ fn delete_production_schedule(app: AppHandle, id: String) -> Result<(), String> 
     Ok(())
 }
 #[tauri::command]
+fn delete_all_operational_data(app: AppHandle) -> Result<(), String> {
+    let mut connection = database_connection(&app)?;
+
+    let transaction = connection
+        .transaction()
+        .map_err(|e| e.to_string())?;
+
+    // Explicit whitelist: authentication and application settings are excluded.
+    let tables = [
+        "purchase_order_receipts",
+        "purchase_order_items",
+        "purchase_orders",
+        "inventory_transactions",
+        "production_schedule_workers",
+        "production_schedule_machines",
+        "production_schedules",
+        "production_entries",
+        "machine_maintenance",
+        "orders",
+        "workers",
+        "machines",
+        "materials",
+        "suppliers",
+        "buyers",
+    ];
+
+    for table in tables {
+        transaction
+            .execute(&format!("DELETE FROM {table}"), [])
+            .map_err(|e| format!("Failed to clear {table}: {e}"))?;
+    }
+
+    transaction.commit().map_err(|e| e.to_string())?;
+
+    Ok(())
+}
+#[tauri::command]
 fn save_dataset_file(path: String, file_data: Vec<u8>) -> Result<(), String> {
     if path.trim().is_empty() {
         return Err("A valid dataset save path is required.".into());
@@ -5056,7 +5481,147 @@ fn save_pdf_file(path: String, pdf_data: Vec<u8>) -> Result<(), String> {
 
     Ok(())
 }
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
+fn ensure_database_column(
+    connection: &Connection,
+    table: &str,
+    column: &str,
+    definition: &str,
+) -> Result<(), String> {
+    let mut statement = connection
+        .prepare(&format!("PRAGMA table_info(\"{table}\")"))
+        .map_err(|e| e.to_string())?;
+
+    let columns = statement
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<String>, _>>()
+        .map_err(|e| e.to_string())?;
+
+    if !columns.iter().any(|existing| existing == column) {
+        connection
+            .execute_batch(&format!(
+                "ALTER TABLE \"{table}\" ADD COLUMN {column} {definition};"
+            ))
+            .map_err(|e| {
+                format!("Could not add {table}.{column}: {e}")
+            })?;
+    }
+
+    Ok(())
+}
+
+fn migrate_database(connection: &mut Connection) -> Result<(), String> {
+    let current_version: i64 = connection
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+
+    const TARGET_VERSION: i64 = 1;
+
+    if current_version > TARGET_VERSION {
+        return Err(format!(
+            "Database version {current_version} is newer than supported version {TARGET_VERSION}."
+        ));
+    }
+
+    if current_version == TARGET_VERSION {
+        return Ok(());
+    }
+
+    let transaction = connection
+        .transaction()
+        .map_err(|e| e.to_string())?;
+
+    // Workers
+    ensure_database_column(
+        &transaction,
+        "workers",
+        "daily_capacity",
+        "REAL NOT NULL DEFAULT 0",
+    )?;
+
+    ensure_database_column(
+        &transaction,
+        "workers",
+        "salary",
+        "REAL NOT NULL DEFAULT 0",
+    )?;
+
+    ensure_database_column(
+        &transaction,
+        "workers",
+        "shift",
+        "TEXT NOT NULL DEFAULT ''",
+    )?;
+
+    // Machines
+    ensure_database_column(
+        &transaction,
+        "machines",
+        "capacity_per_day",
+        "REAL NOT NULL DEFAULT 0",
+    )?;
+
+    // Orders
+    ensure_database_column(
+        &transaction,
+        "orders",
+        "buyer_id",
+        "TEXT REFERENCES buyers(id) ON DELETE SET NULL",
+    )?;
+
+    ensure_database_column(
+        &transaction,
+        "orders",
+        "order_date",
+        "TEXT NOT NULL DEFAULT ''",
+    )?;
+
+    ensure_database_column(
+        &transaction,
+        "orders",
+        "unit_price",
+        "REAL NOT NULL DEFAULT 0",
+    )?;
+
+    ensure_database_column(
+        &transaction,
+        "orders",
+        "notes",
+        "TEXT NOT NULL DEFAULT ''",
+    )?;
+
+    transaction
+        .execute_batch(
+            "CREATE INDEX IF NOT EXISTS idx_orders_buyer_id
+                ON orders(buyer_id);",
+        )
+        .map_err(|e| e.to_string())?;
+
+    // Production schedules
+    ensure_database_column(
+        &transaction,
+        "production_schedules",
+        "assigned_workers_count",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
+
+    ensure_database_column(
+        &transaction,
+        "production_schedules",
+        "assigned_machines_count",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
+
+    // Mark the migration complete only after all schema changes succeed.
+    transaction
+        .execute_batch("PRAGMA user_version = 1;")
+        .map_err(|e| e.to_string())?;
+
+    transaction.commit().map_err(|e| e.to_string())?;
+
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -5074,6 +5639,7 @@ pub fn run() {
             logout_user,
             save_pdf_file,
             save_dataset_file,
+            delete_all_operational_data,
             import_factory_dataset,
             get_factory_health_report,
             get_reports_summary,
@@ -5130,6 +5696,11 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running OrderFit");
 }
+
+
+
+
+
 
 
 
