@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+﻿import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Plus, Search, Pencil, Trash2, Wrench, RefreshCw, X,
-  CheckCircle2, AlertTriangle, Settings,
-  Activity, Clock, ClipboardList, History,
+  CheckCircle2, AlertTriangle,
+  ClipboardList, History,
 } from "lucide-react";
 
 type Machine = {
@@ -356,33 +356,6 @@ export default function Machines() {
         </div>
       </div>
 
-      <div className="materials-metrics">
-        <div className="materials-metric">
-          <div className="materials-metric-icon violet"><Wrench size={18} /></div>
-          <span>Total machines</span>
-          <strong>{machines.length}</strong>
-          <small>Registered equipment</small>
-        </div>
-        <div className="materials-metric">
-          <div className="materials-metric-icon green"><Activity size={18} /></div>
-          <span>Active machines</span>
-          <strong>{activeCount}</strong>
-          <small>Currently operational</small>
-        </div>
-        <div className="materials-metric">
-          <div className="materials-metric-icon orange"><Settings size={18} /></div>
-          <span>In maintenance</span>
-          <strong>{maintenanceCount}</strong>
-          <small>Under service or repair</small>
-        </div>
-        <div className="materials-metric">
-          <div className="materials-metric-icon red"><Clock size={18} /></div>
-          <span>Idle / Inactive</span>
-          <strong>{idleCount + inactiveCount}</strong>
-          <small>{idleCount} idle Â· {inactiveCount} inactive</small>
-        </div>
-      </div>
-
       {error && !showModal && (
         <div className="materials-message error">
           <AlertTriangle size={15} />
@@ -427,7 +400,7 @@ export default function Machines() {
           </select>
         </div>
 
-        {query.trim() && (loading ? (
+        {loading ? (
           <div className="materials-loading">
             <RefreshCw size={18} className="production-spinning" />
             Loading machines...
@@ -470,10 +443,10 @@ export default function Machines() {
                       <td>
                         <div className="machines-detail-cell">
                           <strong>{machine.machine_type}</strong>
-                          <small>{[machine.brand, machine.model].filter(Boolean).join(" Â· ") || "â€”"}</small>
+                          <small>{[machine.brand, machine.model].filter(Boolean).join(" Ã‚Â· ") || "Ã¢â‚¬â€"}</small>
                         </div>
                       </td>
-                      <td>{machine.department || "â€”"}</td>
+                      <td>{machine.department || "Ã¢â‚¬â€"}</td>
                       <td>{machine.capacity_per_hour} {machine.capacity_unit}</td>
                       <td>{machine.next_maintenance_date || "Not scheduled"}</td>
                       <td>
@@ -500,7 +473,59 @@ export default function Machines() {
               </tbody>
             </table>
           </div>
-        ))}
+        )}
+      </section>
+
+      <section className="machines-insights-grid">
+        <article className="panel machines-status-panel">
+          <div className="machines-status-heading">
+            <div>
+              <h2>Machine Status</h2>
+              <p>Current equipment availability and operational status.</p>
+            </div>
+            <span className="machines-status-icon"><Wrench size={18} /></span>
+          </div>
+
+          {machines.length === 0 ? (
+            <div className="machines-status-empty">Machine status information will appear when equipment is added.</div>
+          ) : (
+            <div className="machines-status-list">
+              <div className="machines-status-item">
+                <div className="machines-status-label">
+                  <span><i className="machines-status-dot active" /> Active</span>
+                  <strong>{activeCount} ({Math.round((activeCount / machines.length) * 100)}%)</strong>
+                </div>
+                <div className="machines-progress-track"><div className="machines-progress-fill active" style={{ width: `$DIL0%` }} /></div>
+              </div>
+              <div className="machines-status-item">
+                <div className="machines-status-label">
+                  <span><i className="machines-status-dot idle" /> Idle</span>
+                  <strong>{idleCount} ({Math.round((idleCount / machines.length) * 100)}%)</strong>
+                </div>
+                <div className="machines-progress-track"><div className="machines-progress-fill idle" style={{ width: `$DIL1%` }} /></div>
+              </div>
+              <div className="machines-status-item">
+                <div className="machines-status-label">
+                  <span><i className="machines-status-dot maintenance" /> Maintenance</span>
+                  <strong>{maintenanceCount} ({Math.round((maintenanceCount / machines.length) * 100)}%)</strong>
+                </div>
+                <div className="machines-progress-track"><div className="machines-progress-fill maintenance" style={{ width: `$DIL2%` }} /></div>
+              </div>
+              <div className="machines-status-item">
+                <div className="machines-status-label">
+                  <span><i className="machines-status-dot inactive" /> Inactive</span>
+                  <strong>{inactiveCount} ({Math.round((inactiveCount / machines.length) * 100)}%)</strong>
+                </div>
+                <div className="machines-progress-track"><div className="machines-progress-fill inactive" style={{ width: `$DIL3%` }} /></div>
+              </div>
+            </div>
+          )}
+
+          <div className="machines-status-total">
+            <span>Total registered machines</span>
+            <strong>{machines.length}</strong>
+          </div>
+        </article>
       </section>
 
       {showModal && (
@@ -616,7 +641,7 @@ export default function Machines() {
               <div>
                 <span className="modal-kicker">EQUIPMENT SERVICE RECORD</span>
                 <h2>{maintenanceMachine.name}</h2>
-                <p>{maintenanceMachine.machine_code} Â· {maintenanceMachine.machine_type}</p>
+                <p>{maintenanceMachine.machine_code} Ã‚Â· {maintenanceMachine.machine_type}</p>
               </div>
               <button className="icon-button" onClick={() => setMaintenanceMachine(null)} disabled={maintenanceSaving}>
                 <X size={18} />
@@ -705,8 +730,8 @@ export default function Machines() {
                       <p>{record.description || "No description provided."}</p>
                       <small>
                         {record.performed_by ? `By ${record.performed_by}` : "Technician not specified"}
-                        {" Â· "}Cost: {record.cost.toLocaleString()}
-                        {record.next_service_date ? ` Â· Next: ${record.next_service_date}` : ""}
+                        {" Ã‚Â· "}Cost: {record.cost.toLocaleString()}
+                        {record.next_service_date ? ` Ã‚Â· Next: ${record.next_service_date}` : ""}
                       </small>
                       {record.notes && <small>{record.notes}</small>}
                     </div>
@@ -727,3 +752,6 @@ export default function Machines() {
     </div>
   );
 }
+
+
+

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import * as XLSX from "xlsx";
+import { Fragment, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   CalendarDays,
   CheckCircle2,
@@ -13,6 +14,7 @@ import {
   Factory,
   AlertCircle,
   ClipboardList,
+  Upload,
 } from "lucide-react";
 
 type PlanningOrder = {
@@ -74,6 +76,51 @@ type PlanningMachine = {
   status: string;
 };
 
+type PlanningMaterial = {
+  id: string;
+  sku: string;
+  name: string;
+  category: string;
+  unit: string;
+  minimum_stock: number;
+  current_stock: number;
+  notes: string;
+  created_at: string;
+};
+
+type ProductBomItem = {
+  id: string;
+  material_id: string;
+  material_name: string;
+  sku: string;
+  unit: string;
+  quantity_per_unit: number;
+  current_stock: number;
+};
+
+type BomDraftItem = {
+  materialId: string;
+  quantityPerUnit: string;
+};
+type ProductBom = {
+  id: string;
+  product_name: string;
+  created_at: string;
+  items: ProductBomItem[];
+};
+
+type BomImportItem = {
+  materialId: string;
+  sku: string;
+  materialName: string;
+  quantityPerUnit: number;
+};
+
+type BomImportGroup = {
+  productName: string;
+  items: BomImportItem[];
+  existingBom: boolean;
+};
 type ScheduleWorkerAllocation = {
   schedule_id: string;
   worker_id: string;
@@ -129,6 +176,27 @@ function statusClass(status: string) {
 
 export default function Planning({ orders }: Props) {
   const [schedules, setSchedules] = useState<ProductionSchedule[]>([]);
+  const [materials, setMaterials] = useState<PlanningMaterial[]>([]);
+  const [productBoms, setProductBoms] = useState<ProductBom[]>([]);
+  const [bomLoading, setBomLoading] = useState(true);
+  const [bomError, setBomError] = useState("");
+  const [showBomModal, setShowBomModal] = useState(false);
+  const [editingBom, setEditingBom] = useState<ProductBom | null>(null);
+  const [deleteBomTarget, setDeleteBomTarget] = useState<ProductBom | null>(null);
+  const [bomProductName, setBomProductName] = useState("");
+  const [bomFormItems, setBomFormItems] = useState<BomDraftItem[]>([
+    { materialId: "", quantityPerUnit: "" },
+  ]);
+  const [bomSaving, setBomSaving] = useState(false);
+  const [bomDeleting, setBomDeleting] = useState(false);
+  const [showBomImportModal, setShowBomImportModal] = useState(false);
+  const [bomImportFileName, setBomImportFileName] = useState("");
+  const [bomImportGroups, setBomImportGroups] = useState<BomImportGroup[]>([]);
+  const [bomImportErrors, setBomImportErrors] = useState<string[]>([]);
+  const [bomImportOverwriteConfirmed, setBomImportOverwriteConfirmed] = useState(false);
+  const [bomImporting, setBomImporting] = useState(false);
+  const [bomImportSuccess, setBomImportSuccess] = useState("");
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -149,6 +217,327 @@ export default function Planning({ orders }: Props) {
   const [selectedMachines, setSelectedMachines] = useState<Record<string, string[]>>({});
   const [assigningResource, setAssigningResource] = useState("");
 
+  const loadBomData = async () => {
+    try {
+      setBomError("");
+
+      const [bomResult, materialResult] = await Promise.all([
+        invoke<ProductBom[]>("list_product_boms"),
+        invoke<PlanningMaterial[]>("list_materials"),
+      ]);
+
+      setProductBoms(bomResult);
+      setMaterials(materialResult);
+    } catch (err) {
+      setBomError(String(err));
+    } finally {
+      setBomLoading(false);
+    }
+  };
+
+  const openBomImport = () => {
+    setBomImportFileName("");
+    setBomImportGroups([]);
+    setBomImportErrors([]);
+    setBomImportOverwriteConfirmed(false);
+    setBomImportSuccess("");
+    setBomError("");
+    setShowBomImportModal(true);
+  };
+
+  const handleBomImportFile = async (
+    event: ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setBomImportFileName(file.name);
+    setBomImportGroups([]);
+    setBomImportErrors([]);
+    setBomImportOverwriteConfirmed(false);
+    setBomImportSuccess("");
+
+    try {
+      const extension = file.name.split(".").pop()?.toLowerCase();
+      if (extension !== "xlsx" && extension !== "csv") {
+        throw new Error("Select an Excel (.xlsx) or CSV (.csv) file.");
+      }
+
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: "array" });
+      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+
+      if (!firstSheet) {
+        throw new Error("The selected file contains no worksheet.");
+      }
+
+      const rows = XLSX.utils.sheet_to_json(firstSheet, {
+        header: 1,
+        defval: "",
+        raw: false,
+      }) as unknown[][];
+
+      if (rows.length < 2) {
+        throw new Error("The file must contain a header and at least one data row.");
+      }
+
+      const normalizeHeader = (value: unknown) =>
+        String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+
+      const headers = rows[0].map(normalizeHeader);
+      const productIndex = headers.indexOf("product");
+      const skuIndex = headers.indexOf("materialsku");
+      const consumptionIndex = headers.indexOf("consumptionpc");
+
+      if (
+        productIndex < 0 ||
+        skuIndex < 0 ||
+        consumptionIndex < 0
+      ) {
+        throw new Error(
+          "Required columns: Product, Material SKU, Consumption/pc."
+        );
+      }
+
+      const grouped = new Map<string, BomImportGroup>();
+      const seenRows = new Set<string>();
+      const errors: string[] = [];
+
+      const getCell = (row: unknown[], index: number) =>
+        String(row[index] ?? "").trim();
+
+      for (let index = 1; index < rows.length; index++) {
+        const row = rows[index];
+
+        if (row.every((value) => String(value ?? "").trim() === "")) {
+          continue;
+        }
+
+        const rowNumber = index + 1;
+        const productName = getCell(row, productIndex);
+        const sku = getCell(row, skuIndex);
+        const quantityText = getCell(row, consumptionIndex);
+        const quantity = Number(quantityText);
+
+        if (!productName || !sku || !quantityText) {
+          errors.push(`Row ${rowNumber}: Product, Material SKU and Consumption/pc are required.`);
+          continue;
+        }
+
+        if (!Number.isFinite(quantity) || quantity <= 0) {
+          errors.push(`Row ${rowNumber}: Consumption/pc must be a valid number greater than zero.`);
+          continue;
+        }
+
+        const material = materials.find(
+          (item) => item.sku.trim().toLowerCase() === sku.toLowerCase()
+        );
+
+        if (!material) {
+          errors.push(`Row ${rowNumber}: Material SKU "${sku}" was not found.`);
+          continue;
+        }
+
+        const productKey = productName.toLowerCase();
+        const skuKey = sku.toLowerCase();
+        const duplicateKey = `${productKey}::${skuKey}`;
+
+        if (seenRows.has(duplicateKey)) {
+          errors.push(`Row ${rowNumber}: Duplicate material SKU "${sku}" for product "${productName}".`);
+          continue;
+        }
+
+        seenRows.add(duplicateKey);
+
+        if (!grouped.has(productKey)) {
+          grouped.set(productKey, {
+            productName,
+            items: [],
+            existingBom: productBoms.some(
+              (bom) => bom.product_name.trim().toLowerCase() === productKey
+            ),
+          });
+        }
+
+        grouped.get(productKey)!.items.push({
+          materialId: material.id,
+          sku: material.sku,
+          materialName: material.name,
+          quantityPerUnit: quantity,
+        });
+      }
+
+      const groups = Array.from(grouped.values());
+
+      if (groups.length === 0 && errors.length === 0) {
+        errors.push("No valid BOM rows were found in the selected file.");
+      }
+
+      setBomImportGroups(groups);
+      setBomImportErrors(errors);
+    } catch (error) {
+      setBomImportGroups([]);
+      setBomImportErrors([String(error)]);
+    } finally {
+      event.target.value = "";
+    }
+  };
+
+  const confirmBomImport = async () => {
+    if (bomImportGroups.length === 0 || bomImportErrors.length > 0) {
+      return;
+    }
+
+    const hasExistingBoms = bomImportGroups.some((group) => group.existingBom);
+
+    if (hasExistingBoms && !bomImportOverwriteConfirmed) {
+      return;
+    }
+
+    setBomImporting(true);
+    setBomImportErrors([]);
+
+    try {
+      const importedCount = await invoke<number>("import_product_boms", {
+        boms: bomImportGroups.map((group) => ({
+          product_name: group.productName,
+          items: group.items.map((item) => ({
+            material_id: item.materialId,
+            quantity_per_unit: item.quantityPerUnit,
+          })),
+        })),
+        overwriteExisting: hasExistingBoms,
+      });
+
+      setBomImportSuccess(
+        `Successfully imported ${importedCount} product BOM(s). Inventory was not changed.`
+      );
+      setShowBomImportModal(false);
+      await loadBomData();
+    } catch (error) {
+      setBomImportErrors([String(error)]);
+    } finally {
+      setBomImporting(false);
+    }
+  };
+  const openBomCreate = () => {
+    setEditingBom(null);
+    setBomProductName("");
+    setBomFormItems([{ materialId: "", quantityPerUnit: "" }]);
+    setBomError("");
+    setShowBomModal(true);
+  };
+
+  const openBomEdit = (bom: ProductBom) => {
+    setEditingBom(bom);
+    setBomProductName(bom.product_name);
+    setBomFormItems(
+      bom.items.map((item) => ({
+        materialId: item.material_id,
+        quantityPerUnit: String(item.quantity_per_unit),
+      }))
+    );
+    setBomError("");
+    setShowBomModal(true);
+  };
+
+  const addBomItem = () => {
+    setBomFormItems((current) => [
+      ...current,
+      { materialId: "", quantityPerUnit: "" },
+    ]);
+  };
+
+  const updateBomItem = (
+    index: number,
+    field: keyof BomDraftItem,
+    value: string
+  ) => {
+    setBomFormItems((current) =>
+      current.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, [field]: value } : item
+      )
+    );
+  };
+
+  const removeBomItem = (index: number) => {
+    setBomFormItems((current) =>
+      current.filter((_, itemIndex) => itemIndex !== index)
+    );
+  };
+
+  const saveBom = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBomError("");
+
+    const productName = bomProductName.trim();
+
+    if (!productName) {
+      setBomError("Product name is required.");
+      return;
+    }
+
+    if (bomFormItems.length === 0) {
+      setBomError("Add at least one material to this BOM.");
+      return;
+    }
+
+    const materialIds = bomFormItems.map((item) => item.materialId);
+    if (materialIds.some((id) => !id) || new Set(materialIds).size !== materialIds.length) {
+      setBomError("Select a different material for each BOM row.");
+      return;
+    }
+
+    const items = bomFormItems.map((item) => ({
+      material_id: item.materialId,
+      quantity_per_unit: Number(item.quantityPerUnit),
+    }));
+
+    if (items.some((item) =>
+      !Number.isFinite(item.quantity_per_unit) || item.quantity_per_unit <= 0
+    )) {
+      setBomError("Each material quantity must be greater than zero.");
+      return;
+    }
+
+    setBomSaving(true);
+
+    try {
+      await invoke("save_product_bom", {
+        id: editingBom?.id ?? null,
+        productName,
+        items,
+      });
+
+      setShowBomModal(false);
+      setEditingBom(null);
+      await loadBomData();
+    } catch (err) {
+      setBomError(String(err));
+    } finally {
+      setBomSaving(false);
+    }
+  };
+
+  const removeBom = async () => {
+    if (!deleteBomTarget) return;
+
+    setBomDeleting(true);
+    setBomError("");
+
+    try {
+      await invoke("delete_product_bom", {
+        id: deleteBomTarget.id,
+      });
+
+      setDeleteBomTarget(null);
+      await loadBomData();
+    } catch (err) {
+      setBomError(String(err));
+    } finally {
+      setBomDeleting(false);
+    }
+  };
   const loadResources = async () => {
     const [workerResult, machineResult] = await Promise.all([
       invoke<PlanningWorker[]>("list_workers"),
@@ -213,6 +602,7 @@ export default function Planning({ orders }: Props) {
 
   useEffect(() => {
     void loadSchedules();
+    void loadBomData();
   }, []);
 
   const filteredSchedules = useMemo(() => {
@@ -272,7 +662,7 @@ export default function Planning({ orders }: Props) {
     setForm((current) => ({ ...current, [key]: value }));
   };
 
-  const saveSchedule = async (event: React.FormEvent<HTMLFormElement>) => {
+  const saveSchedule = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     const quantity = Number(form.plannedQuantity);
@@ -538,6 +928,124 @@ export default function Planning({ orders }: Props) {
         </div>
       </div>
 
+      <div className="planning-bom-section production-section-block">
+        <div className="production-section-title">
+          <div>
+            <span className="production-section-kicker">PRODUCT MATERIAL SETUP</span>
+            <h3>Product BOM Management</h3>
+            <p>Define material consumption per finished piece and review available stock.</p>
+          </div>
+          <div className="planning-bom-actions">
+            <button
+              className="button button-secondary"
+              onClick={openBomImport}
+              disabled={bomLoading || materials.length === 0}
+            >
+              <Upload size={15} />
+              Import BOM
+            </button>
+            <button
+              className="button button-primary"
+              onClick={openBomCreate}
+              disabled={materials.length === 0}
+            >
+              <Plus size={15} />
+              Add Product BOM
+            </button>
+          </div>
+        </div>
+
+        {bomImportSuccess && (
+          <div className="planning-bom-note">
+            <CheckCircle2 size={14} />
+            <span>{bomImportSuccess}</span>
+            <button onClick={() => setBomImportSuccess("")} aria-label="Dismiss import success">
+              <X size={14} />
+            </button>
+          </div>
+        )}
+        {bomError && !showBomModal && (
+          <div className="planning-error">
+            <AlertCircle size={15} />
+            <span>{bomError}</span>
+            <button onClick={() => setBomError("")} aria-label="Dismiss BOM error">
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
+        {bomLoading ? (
+          <div className="production-empty">
+            <RefreshCw size={20} className="production-spinning" />
+            <span>Loading product BOMs and material inventory...</span>
+          </div>
+        ) : materials.length === 0 ? (
+          <div className="production-empty">
+            <ClipboardList size={22} />
+            <strong>No materials available</strong>
+            <span>Add materials in Materials before configuring a product BOM.</span>
+          </div>
+        ) : productBoms.length === 0 ? (
+          <div className="production-empty">
+            <ClipboardList size={22} />
+            <strong>No product BOM configured</strong>
+            <span>Create a BOM to define the materials required for each product.</span>
+          </div>
+        ) : (
+          <div className="planning-bom-grid">
+            {productBoms.map((bom) => (
+              <article className="planning-bom-card" key={bom.id}>
+                <div className="planning-bom-card-heading">
+                  <div>
+                    <span className="planning-bom-label">PRODUCT</span>
+                    <h4>{bom.product_name}</h4>
+                    <span className="planning-bom-count">
+                      {bom.items.length} material{bom.items.length === 1 ? "" : "s"}
+                    </span>
+                  </div>
+                  <div className="production-row-actions">
+                    <button
+                      className="production-icon-button"
+                      onClick={() => openBomEdit(bom)}
+                      title="Edit product BOM"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    <button
+                      className="production-icon-button danger"
+                      onClick={() => setDeleteBomTarget(bom)}
+                      title="Delete product BOM"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="planning-bom-items">
+                  {bom.items.map((item) => (
+                    <div className="planning-bom-item" key={item.id}>
+                      <div className="planning-bom-material">
+                        <strong>{item.material_name}</strong>
+                        <span>{item.sku}</span>
+                      </div>
+                      <div className="planning-bom-quantity">
+                        <strong>
+                          {formatNumber(item.quantity_per_unit)} {item.unit}
+                        </strong>
+                        <span>Per piece</span>
+                      </div>
+                      <div className="planning-bom-stock">
+                        <strong>{formatNumber(item.current_stock)} {item.unit}</strong>
+                        <span>Available stock</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="production-section-block planning-schedule-section">
         <div className="production-section-title">
           <div>
@@ -615,7 +1123,7 @@ export default function Planning({ orders }: Props) {
                       <td>
                         <div className="planning-order-cell">
                           <strong>{item.product}</strong>
-                          <span>{item.order_id} · {item.buyer}</span>
+                          <span>{item.order_id} Â· {item.buyer}</span>
                         </div>
                       </td>
                       <td>
@@ -716,7 +1224,7 @@ export default function Planning({ orders }: Props) {
                                     )
                                     .map((worker) => (
                                       <option key={worker.id} value={worker.id}>
-                                        {worker.employee_code} — {worker.name} ({worker.designation})
+                                        {worker.employee_code} â€” {worker.name} ({worker.designation})
                                       </option>
                                     ))}
                                 </select>
@@ -737,7 +1245,7 @@ export default function Planning({ orders }: Props) {
                                     <div className="planning-allocation-item" key={worker.worker_id}>
                                       <div>
                                         <strong>{worker.worker_name}</strong>
-                                        <span>{worker.employee_code} · {worker.designation} · {worker.department}</span>
+                                        <span>{worker.employee_code} Â· {worker.designation} Â· {worker.department}</span>
                                       </div>
                                       <button
                                         className="production-icon-button danger"
@@ -784,7 +1292,7 @@ export default function Planning({ orders }: Props) {
                                     )
                                     .map((machine) => (
                                       <option key={machine.id} value={machine.id}>
-                                        {machine.machine_code} — {machine.name} ({machine.machine_type})
+                                        {machine.machine_code} â€” {machine.name} ({machine.machine_type})
                                       </option>
                                     ))}
                                 </select>
@@ -806,10 +1314,10 @@ export default function Planning({ orders }: Props) {
                                       <div>
                                         <strong>{machine.machine_name}</strong>
                                         <span>
-                                          {machine.machine_code} · {machine.machine_type} · {machine.department}
+                                          {machine.machine_code} Â· {machine.machine_type} Â· {machine.department}
                                         </span>
                                         <span>
-                                          Capacity: {formatNumber(machine.capacity_per_hour)} {machine.capacity_unit}/hour · {machine.status}
+                                          Capacity: {formatNumber(machine.capacity_per_hour)} {machine.capacity_unit}/hour Â· {machine.status}
                                         </span>
                                       </div>
                                       <button
@@ -876,7 +1384,7 @@ export default function Planning({ orders }: Props) {
                 >
                   {orders.map((order) => (
                     <option key={order.id} value={order.id}>
-                      {order.id} — {order.product} ({order.buyer})
+                      {order.id} â€” {order.product} ({order.buyer})
                     </option>
                   ))}
                 </select>
@@ -987,6 +1495,316 @@ export default function Planning({ orders }: Props) {
         </div>
       )}
 
+      {showBomModal && (
+        <div className="modal-overlay">
+          <div className="production-modal planning-bom-modal">
+            <div className="modal-heading">
+              <div>
+                <h2>{editingBom ? "Edit Product BOM" : "Create Product BOM"}</h2>
+                <p>Set the material quantities needed to produce one piece.</p>
+              </div>
+              <button
+                className="production-icon-button"
+                onClick={() => setShowBomModal(false)}
+                disabled={bomSaving}
+                aria-label="Close BOM modal"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form className="production-form" onSubmit={saveBom}>
+              <label>
+                Product name
+                <input
+                  type="text"
+                  value={bomProductName}
+                  onChange={(event) => setBomProductName(event.target.value)}
+                  placeholder="Enter product name"
+                  required
+                />
+              </label>
+
+              <div className="planning-bom-form-heading">
+                <div>
+                  <strong>Required materials</strong>
+                  <span>Consumption for one finished piece</span>
+                </div>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={addBomItem}
+                  disabled={bomSaving || materials.length <= bomFormItems.length}
+                >
+                  <Plus size={14} />
+                  Add material
+                </button>
+              </div>
+
+              {bomFormItems.map((item, index) => {
+                const selectedMaterial = materials.find(
+                  (material) => material.id === item.materialId
+                );
+
+                return (
+                  <div className="planning-bom-form-row" key={index}>
+                    <label>
+                      Material
+                      <select
+                        value={item.materialId}
+                        onChange={(event) =>
+                          updateBomItem(index, "materialId", event.target.value)
+                        }
+                        required
+                      >
+                        <option value="">Select material</option>
+                        {materials.map((material) => (
+                          <option key={material.id} value={material.id}>
+                            {material.sku} — {material.name}
+                          </option>
+                        ))}
+                      </select>
+                      {selectedMaterial && (
+                        <small>
+                          Available: {formatNumber(selectedMaterial.current_stock)} {selectedMaterial.unit}
+                        </small>
+                      )}
+                    </label>
+
+                    <label>
+                      Qty per piece
+                      <input
+                        type="number"
+                        min="0.000001"
+                        step="any"
+                        value={item.quantityPerUnit}
+                        onChange={(event) =>
+                          updateBomItem(index, "quantityPerUnit", event.target.value)
+                        }
+                        placeholder="e.g. 1.5"
+                        required
+                      />
+                      {selectedMaterial && (
+                        <small>Unit: {selectedMaterial.unit}</small>
+                      )}
+                    </label>
+
+                    <button
+                      type="button"
+                      className="production-icon-button danger planning-bom-remove"
+                      onClick={() => removeBomItem(index)}
+                      disabled={bomSaving || bomFormItems.length <= 1}
+                      title="Remove material"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                );
+              })}
+
+              {bomError && (
+                <div className="planning-error">
+                  <AlertCircle size={15} />
+                  <span>{bomError}</span>
+                </div>
+              )}
+
+              <div className="planning-bom-note">
+                <AlertCircle size={14} />
+                <span>BOM setup does not deduct inventory. Stock changes are recorded through Inventory transactions.</span>
+              </div>
+
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => setShowBomModal(false)}
+                  disabled={bomSaving}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="button button-primary"
+                  disabled={bomSaving || materials.length === 0}
+                >
+                  {bomSaving ? "Saving..." : editingBom ? "Save changes" : "Create BOM"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showBomImportModal && (
+        <div className="modal-overlay">
+          <div className="production-modal planning-bom-modal planning-bom-import-modal">
+            <div className="modal-heading">
+              <div>
+                <h2>Import Product BOMs</h2>
+                <p>Import multiple product recipes from an Excel or CSV file.</p>
+              </div>
+              <button
+                className="production-icon-button"
+                onClick={() => setShowBomImportModal(false)}
+                disabled={bomImporting}
+                aria-label="Close BOM import"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="production-form">
+              <label className="production-form-field">
+                <span>Select Excel or CSV file</span>
+                <input
+                  type="file"
+                  className="bom-import-file-input"
+                  accept=".xlsx,.csv"
+                  onChange={(event) => void handleBomImportFile(event)}
+                  disabled={bomImporting}
+                />
+              </label>
+
+              <div className="planning-bom-note">
+                <AlertCircle size={14} />
+                <span>
+                  Required columns: Product, Material SKU, Consumption/pc.
+                  Each row represents one material used by a product.
+                </span>
+              </div>
+
+              {bomImportFileName && (
+                <div className="planning-delete-summary">
+                  <strong>{bomImportFileName}</strong>
+                  <span>{bomImportGroups.length} product BOM(s) detected</span>
+                </div>
+              )}
+
+              {bomImportGroups.length > 0 && (
+                <div className="planning-bom-import-preview">
+                  <strong>Import preview</strong>
+                  {bomImportGroups.map((group) => (
+                    <div className="planning-delete-summary" key={group.productName.toLowerCase()}>
+                      <strong>{group.productName}</strong>
+                      <span>
+                        {group.items.length} material(s)
+                        {group.existingBom ? " · Existing BOM will be overwritten" : " · New BOM"}
+                      </span>
+                      {group.items.map((item) => (
+                        <span key={item.materialId}>
+                          {item.sku} · {item.materialName} · {item.quantityPerUnit} / pc
+                        </span>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {bomImportErrors.length > 0 && (
+                <div className="planning-error">
+                  <AlertCircle size={15} />
+                  <div>
+                    <strong>Import validation failed</strong>
+                    {bomImportErrors.map((message, index) => (
+                      <p key={`${index}-${message}`}>{message}</p>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {bomImportGroups.some((group) => group.existingBom) &&
+                bomImportErrors.length === 0 && (
+                  <label className="planning-bom-note">
+                    <input
+                      type="checkbox"
+                      checked={bomImportOverwriteConfirmed}
+                      onChange={(event) =>
+                        setBomImportOverwriteConfirmed(event.target.checked)
+                      }
+                      disabled={bomImporting}
+                    />
+                    <span>
+                      I confirm replacing the existing BOMs for matching products.
+                    </span>
+                  </label>
+                )}
+
+              <div className="planning-bom-note">
+                <AlertCircle size={14} />
+                <span>Importing BOMs does not deduct, reserve or adjust inventory stock.</span>
+              </div>
+
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => setShowBomImportModal(false)}
+                  disabled={bomImporting}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="button button-primary"
+                  onClick={() => void confirmBomImport()}
+                  disabled={
+                    bomImporting ||
+                    bomImportGroups.length === 0 ||
+                    bomImportErrors.length > 0 ||
+                    (bomImportGroups.some((group) => group.existingBom) &&
+                      !bomImportOverwriteConfirmed)
+                  }
+                >
+                  {bomImporting ? "Importing..." : "Import BOMs"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {deleteBomTarget && (
+        <div className="modal-overlay">
+          <div className="production-modal production-delete-modal">
+            <div className="modal-heading">
+              <div>
+                <h2>Delete product BOM?</h2>
+                <p>This removes the product's material recipe. Inventory quantities will not change.</p>
+              </div>
+              <button
+                className="production-icon-button"
+                onClick={() => setDeleteBomTarget(null)}
+                disabled={bomDeleting}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="planning-delete-summary">
+              <strong>{deleteBomTarget.product_name}</strong>
+              <span>{deleteBomTarget.items.length} configured materials</span>
+            </div>
+
+            <div className="modal-actions">
+              <button
+                className="button button-secondary"
+                onClick={() => setDeleteBomTarget(null)}
+                disabled={bomDeleting}
+              >
+                Cancel
+              </button>
+              <button
+                className="button production-delete-button"
+                onClick={() => void removeBom()}
+                disabled={bomDeleting}
+              >
+                {bomDeleting ? "Deleting..." : "Delete BOM"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {deleteTarget && (
         <div className="modal-overlay">
           <div className="production-modal production-delete-modal">
@@ -1005,8 +1823,8 @@ export default function Planning({ orders }: Props) {
               </button>
             </div>
             <div className="planning-delete-summary">
-              <strong>{deleteTarget.product} · {deleteTarget.stage}</strong>
-              <span>{deleteTarget.order_id} · {deleteTarget.start_date} to {deleteTarget.target_date}</span>
+              <strong>{deleteTarget.product} Â· {deleteTarget.stage}</strong>
+              <span>{deleteTarget.order_id} Â· {deleteTarget.start_date} to {deleteTarget.target_date}</span>
             </div>
             <div className="modal-actions">
               <button
@@ -1030,3 +1848,7 @@ export default function Planning({ orders }: Props) {
     </section>
   );
 }
+
+
+
+

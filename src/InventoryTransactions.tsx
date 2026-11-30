@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   ArrowDownToLine,
@@ -7,9 +7,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Search,
-  Package,
-  Boxes,
-  AlertCircle,
   SlidersHorizontal,
 } from "lucide-react";
 
@@ -91,27 +88,6 @@ export default function InventoryTransactions({
 
   const selectedMaterial = materials.find((item) => item.id === materialId);
 
-  const stockSummary = useMemo(() => {
-    const outOfStock = materials.filter((item) => item.current_stock <= 0).length;
-    const lowStock = materials.filter(
-      (item) => item.current_stock > 0 && item.current_stock <= item.minimum_stock
-    ).length;
-    return {
-      total: materials.length,
-      available: materials.length - outOfStock - lowStock,
-      lowStock,
-      outOfStock,
-    };
-  }, [materials]);
-
-  const lowStockMaterials = useMemo(
-    () =>
-      materials
-        .filter((item) => item.current_stock <= item.minimum_stock)
-        .sort((a, b) => a.current_stock - b.current_stock),
-    [materials]
-  );
-
   const filteredTransactions = useMemo(() => {
     const term = search.trim().toLowerCase();
     return transactions.filter((item) => {
@@ -179,15 +155,17 @@ export default function InventoryTransactions({
           <h2>Inventory Control Center</h2>
           <p>Monitor material availability and manage stock movements.</p>
         </div>
-        <button
-          className="button button-secondary"
-          type="button"
-          onClick={() => void loadData()}
-          disabled={loading}
-        >
-          <RefreshCw size={15} className={loading ? "production-spinning" : ""} />
-          Refresh data
-        </button>
+        <div className="heading-actions">
+          <button
+            className="button button-secondary"
+            type="button"
+            onClick={() => void loadData()}
+            disabled={loading}
+          >
+            <RefreshCw size={15} className={loading ? "production-spinning" : ""} />
+            Refresh data
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -203,33 +181,44 @@ export default function InventoryTransactions({
         </div>
       )}
 
-      <section className="inventory-overview">
-        <article className="inventory-stat-card">
-          <div className="inventory-stat-icon purple"><Package size={19} /></div>
-          <span>Total materials</span>
-          <strong>{stockSummary.total}</strong>
-          <small>Registered material items</small>
-        </article>
-        <article className="inventory-stat-card">
-          <div className="inventory-stat-icon green"><Boxes size={19} /></div>
-          <span>Healthy stock</span>
-          <strong>{stockSummary.available}</strong>
-          <small>Above minimum stock level</small>
-        </article>
-        <article className="inventory-stat-card">
-          <div className="inventory-stat-icon amber"><AlertCircle size={19} /></div>
-          <span>Low stock</span>
-          <strong>{stockSummary.lowStock}</strong>
-          <small>At or below minimum level</small>
-        </article>
-        <article className="inventory-stat-card">
-          <div className="inventory-stat-icon red"><AlertTriangle size={19} /></div>
-          <span>Out of stock</span>
-          <strong>{stockSummary.outOfStock}</strong>
-          <small>Materials with zero stock</small>
-        </article>
-      </section>
+      
 
+      <section className="panel inventory-stock-overview">
+        <div className="materials-list-heading">
+          <div>
+            <h2>Current Material Stock</h2>
+            <p>Available quantity of every registered material.</p>
+          </div>
+          <span className="materials-record-count">
+            {materials.length} materials
+          </span>
+        </div>
+
+        {loading ? (
+          <div className="materials-loading">Loading material balances...</div>
+        ) : materials.length === 0 ? (
+          <div className="inventory-empty-state">
+            No materials registered yet.
+          </div>
+        ) : (
+          <div className="inventory-stock-grid">
+            {materials.map((material) => (
+              <article className="inventory-stock-item" key={material.id}>
+                <div className="inventory-stock-material">
+                  <strong>{material.name}</strong>
+                  <small>{material.sku}</small>
+                </div>
+                <div className="inventory-stock-quantity">
+                  <strong>
+                    {formatQuantity(material.current_stock)} <span>{material.unit}</span>
+                  </strong>
+                  <small>Available stock</small>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
       <section className="panel inventory-transaction-panel">
         <div className="materials-list-heading">
           <div>
@@ -350,50 +339,7 @@ export default function InventoryTransactions({
         </form>
       </section>
 
-      <section className="panel inventory-alert-panel">
-        <div className="materials-list-heading">
-          <div>
-            <h2>Stock alerts</h2>
-            <p>Materials that need replenishment attention.</p>
-          </div>
-          <span className="materials-record-count">
-            {lowStockMaterials.length} items need attention
-          </span>
-        </div>
-
-        {loading ? (
-          <div className="materials-loading">Checking stock levels...</div>
-        ) : lowStockMaterials.length === 0 ? (
-          <div className="inventory-empty-state">
-            <CheckCircle2 size={19} />
-            All materials are above their minimum stock levels.
-          </div>
-        ) : (
-          <div className="inventory-alert-list">
-            {lowStockMaterials.map((material) => {
-              const isOut = material.current_stock <= 0;
-              return (
-                <div className="inventory-alert-item" key={material.id}>
-                  <div className={`inventory-alert-symbol ${isOut ? "critical" : "warning"}`}>
-                    <AlertTriangle size={16} />
-                  </div>
-                  <div className="inventory-alert-name">
-                    <strong>{material.name}</strong>
-                    <small>{material.sku}</small>
-                  </div>
-                  <div className="inventory-alert-balance">
-                    <strong>{formatQuantity(material.current_stock)} {material.unit}</strong>
-                    <small>Minimum: {formatQuantity(material.minimum_stock)} {material.unit}</small>
-                  </div>
-                  <span className={`inventory-alert-status ${isOut ? "critical" : "warning"}`}>
-                    {isOut ? "Out of stock" : "Low stock"}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      
 
       <section className="panel inventory-history-panel">
         <div className="materials-list-heading">
@@ -486,7 +432,7 @@ export default function InventoryTransactions({
                         {formatQuantity(transaction.quantity_change)}
                       </strong>
                     </td>
-                    <td>{transaction.reference || "—"}</td>
+                    <td>{transaction.reference || "Ã¢â‚¬â€"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -494,6 +440,15 @@ export default function InventoryTransactions({
           </div>
         )}
       </section>
+
     </div>
   );
 }
+
+
+
+
+
+
+
+

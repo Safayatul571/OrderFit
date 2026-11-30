@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+﻿import { useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   AlertCircle,
@@ -431,9 +431,9 @@ function validateDatasetGroups(
   dateCheck("purchase_order_receipts", "receipt_date", true);
 
   //   // Foreign-key checks only when the related dataset is present.
-  const buyerIds = new Set(rows("buyers").map((row) => row.buyer_id.trim().toLowerCase()));
-  const materialIds = new Set(rows("materials").map((row) => row.material_id.trim().toLowerCase()));
-  const orderIds = new Set(rows("orders").map((row) => row.order_id.trim().toLowerCase()));
+  const buyerIds = new Set(rows("buyers").map((row) => String(row.buyer_id ?? "").trim().toLowerCase()));
+  const materialIds = new Set(rows("materials").map((row) => String(row.material_id ?? "").trim().toLowerCase()));
+  const orderIds = new Set(rows("orders").map((row) => String(row.order_id ?? "").trim().toLowerCase()));
 
   if (grouped.has("buyers")) {
     rows("orders").forEach((row, index) => {
@@ -616,7 +616,7 @@ function validateDatasetGroups(
   const schedulePairs = new Set<string>();
 
   rows("production_schedules").forEach((row, index) => {
-    const pair = `${row.order_id.trim().toLowerCase()}::${row.stage.trim().toLowerCase()}`;
+    const pair = `${String(row.order_id ?? "").trim().toLowerCase()}::${String(row.stage ?? "").trim().toLowerCase()}`;
 
     if (!row.order_id?.trim() || !row.stage?.trim()) return;
 
@@ -634,12 +634,12 @@ function validateDatasetGroups(
     const ledger = new Map<string, number>();
 
     rows("inventory_transactions").forEach((row) => {
-      const id = row.material_id.trim().toLowerCase();
+      const id = String(row.material_id ?? "").trim().toLowerCase();
       const quantity = numeric(row.quantity);
 
       if (quantity === null || !id) return;
 
-      const signed = row.transaction_type.toLowerCase() === "stock out"
+      const signed = String(row.transaction_type ?? "").toLowerCase() === "stock out"
         ? -quantity
         : quantity;
 
@@ -647,7 +647,7 @@ function validateDatasetGroups(
     });
 
     rows("materials").forEach((row, index) => {
-      const id = row.material_id.trim().toLowerCase();
+      const id = String(row.material_id ?? "").trim().toLowerCase();
       const snapshot = numeric(row.current_stock);
       const balance = ledger.get(id);
 
@@ -666,18 +666,18 @@ function validateDatasetGroups(
 
     rows("orders").forEach((row) => {
       const quantity = numeric(row.quantity);
-      if (quantity !== null) targets.set(row.order_id.trim().toLowerCase(), quantity);
+      if (quantity !== null) targets.set(String(row.order_id ?? "").trim().toLowerCase(), quantity);
     });
 
     rows("production_entries").forEach((row) => {
-      const id = row.order_id.trim().toLowerCase();
+      const id = String(row.order_id ?? "").trim().toLowerCase();
       const quantity = numeric(row.completed_quantity);
 
       if (quantity !== null) totals.set(id, (totals.get(id) ?? 0) + quantity);
     });
 
     rows("orders").forEach((row, index) => {
-      const id = row.order_id.trim().toLowerCase();
+      const id = String(row.order_id ?? "").trim().toLowerCase();
       const target = targets.get(id);
       const total = totals.get(id);
 
@@ -709,12 +709,12 @@ export default function FactoryDatasetImport() {
 
       if (existing) {
         existing.rows.push(...dataset.rows);
-        existing.sources.push(`${dataset.sourceFile} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${dataset.sheetName}`);
+        existing.sources.push(`${dataset.sourceFile} ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${dataset.sheetName}`);
       } else {
         groups.set(dataset.type, {
           type: dataset.type,
           rows: [...dataset.rows],
-          sources: [`${dataset.sourceFile} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${dataset.sheetName}`],
+          sources: [`${dataset.sourceFile} ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${dataset.sheetName}`],
         });
       }
     }
@@ -1025,6 +1025,7 @@ export default function FactoryDatasetImport() {
     </div>
   );
 }
+
 
 
 

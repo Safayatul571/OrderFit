@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { generateFactoryHealthPdf } from "./reportPdf";
@@ -12,7 +12,6 @@ import {
   FileDown,
   Package,
   RefreshCw,
-  Truck,
   Wrench,
 } from "lucide-react";
 
@@ -258,11 +257,10 @@ const [exportMessage, setExportMessage] = useState("");
   const totalIssues =
     report.overdue_order_count +
     report.delayed_schedule_count +
-    report.late_purchase_order_count +
     report.machine_attention_count +
     report.material_issues.length;
 
-  const findings = [
+  const findings: { title: string; count: number; description: string; icon: typeof Clock; isIssue?: boolean }[] = [
     {
       title: "Overdue orders",
       count: report.overdue_order_count,
@@ -280,12 +278,6 @@ const [exportMessage, setExportMessage] = useState("");
       count: report.material_issues.length,
       description: "Materials at or below their minimum stock level.",
       icon: Package,
-    },
-    {
-      title: "Late procurement",
-      count: report.late_purchase_order_count,
-      description: "Purchase orders with expected delivery dates in the past.",
-      icon: Truck,
     },
     {
       title: "Machine attention",
@@ -423,14 +415,14 @@ const [exportMessage, setExportMessage] = useState("");
           const Icon = finding.icon;
           return (
             <div className="report-finding-row" key={finding.title}>
-              <span className={`report-finding-icon ${finding.count ? "warning" : "success"}`}>
+              <span className={`report-finding-icon ${finding.isIssue === false ? "success" : finding.count ? "warning" : "success"}`}>
                 <Icon size={16} />
               </span>
               <div className="report-finding-copy">
                 <strong>{finding.title}</strong>
                 <span>{finding.description}</span>
               </div>
-              <strong className={finding.count ? "report-count-warning" : "report-count-ok"}>
+              <strong className={finding.isIssue === false ? "report-count-ok" : finding.count ? "report-count-warning" : "report-count-ok"}>
                 {finding.count}
               </strong>
             </div>
@@ -439,7 +431,7 @@ const [exportMessage, setExportMessage] = useState("");
       </section>
 
       <div className="report-detail-grid">
-        <section className="panel report-detail-panel">
+        <section className="panel report-detail-panel order-delivery-risk-panel">
           <div className="panel-heading">
             <div>
               <h2>Order delivery risks</h2>
@@ -473,7 +465,7 @@ const [exportMessage, setExportMessage] = useState("");
           )}
         </section>
 
-        <section className="panel report-detail-panel">
+        <section className="panel report-detail-panel order-delivery-risk-panel">
           <div className="panel-heading">
             <div>
               <h2>Production schedule delays</h2>
@@ -505,7 +497,7 @@ const [exportMessage, setExportMessage] = useState("");
           )}
         </section>
 
-        <section className="panel report-detail-panel">
+        <section className="panel report-detail-panel order-delivery-risk-panel">
           <div className="panel-heading">
             <div>
               <h2>Material shortages</h2>
@@ -539,39 +531,8 @@ const [exportMessage, setExportMessage] = useState("");
           )}
         </section>
 
-        <section className="panel report-detail-panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Late purchase orders</h2>
-              <p>Procurement deliveries past expected date</p>
-            </div>
-            <span className="report-section-count">{report.late_purchase_orders.length}</span>
-          </div>
-          {report.late_purchase_orders.length === 0 ? (
-            <div className="report-empty"><CheckCircle2 size={17} /> No late purchase orders found.</div>
-          ) : (
-            <div className="report-table-wrap">
-              <table>
-                <thead>
-                  <tr><th>PO NUMBER</th><th>SUPPLIER</th><th>EXPECTED</th><th>STATUS</th><th>OUTSTANDING</th></tr>
-                </thead>
-                <tbody>
-                  {report.late_purchase_orders.map((item) => (
-                    <tr key={item.id}>
-                      <td className="order-id">{item.po_number}</td>
-                      <td>{item.supplier_name}</td>
-                      <td>{formatDate(item.expected_delivery_date)}</td>
-                      <td>{item.status}</td>
-                      <td>{formatCurrency(item.outstanding_value)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        <section className="panel report-detail-panel">
+        <div className="report-machine-production-stack">
+<section className="panel report-detail-panel report-machine-attention">
           <div className="panel-heading">
             <div>
               <h2>Machine attention</h2>
@@ -603,7 +564,7 @@ const [exportMessage, setExportMessage] = useState("");
           )}
         </section>
 
-        <section className="panel report-detail-panel">
+        <section className="panel report-detail-panel order-delivery-risk-panel">
           <div className="panel-heading">
             <div>
               <h2>Production output by stage</h2>
@@ -628,6 +589,7 @@ const [exportMessage, setExportMessage] = useState("");
             <div><span>Outstanding value</span><strong>{formatCurrency(summary.procurement.outstanding_value)}</strong></div>
           </div>
         </section>
+        </div>
       </div>
 
       <div className="report-generated">
@@ -639,4 +601,10 @@ const [exportMessage, setExportMessage] = useState("");
 }
 
 export default Reports;
+
+
+
+
+
+
 

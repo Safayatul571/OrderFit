@@ -1,17 +1,9 @@
-import {
-  UserCircle,
+﻿import {
   Globe,
 } from "lucide-react";
 
-type AccountSettingsProps = {
-  user: {
-    name: string;
-    email: string;
-    role: string;
-  };
-};
 
-function AccountSettings({ user }: AccountSettingsProps) {
+function AccountSettings() {
   return (
     <div className="account-settings-module">
       <div className="page-heading">
@@ -21,22 +13,7 @@ function AccountSettings({ user }: AccountSettingsProps) {
           <p>Manage your account information and regional preferences.</p>
         </div>
       </div>
-
-      <section className="panel">
-        <div className="profile-detail-item">
-          <div className="profile-detail-icon">
-            <UserCircle size={19} />
-          </div>
-          <div>
-            <strong>Account Information</strong>
-            <span>{user.name}</span>
-            <span>{user.email}</span>
-            <span>{user.role}</span>
-          </div>
-        </div>
-      </section>
-
-      <section className="panel">
+<section className="panel">
         <div className="profile-detail-item">
           <div className="profile-detail-icon">
             <Globe size={19} />
@@ -52,3 +29,5 @@ function AccountSettings({ user }: AccountSettingsProps) {
 }
 
 export default AccountSettings;
+
+

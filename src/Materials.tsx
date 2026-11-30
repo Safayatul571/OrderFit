@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  Plus, Search, Pencil, Trash2, Boxes, AlertTriangle,
-  Package, RefreshCw, X, CheckCircle2,
+  Search, Boxes, AlertTriangle,
+  Package, RefreshCw, X,
 } from "lucide-react";
 
 type Material = {
@@ -30,38 +30,13 @@ type InventoryTransaction = {
   created_at: string;
 };
 
-const emptyTransactionForm = {
-  materialId: "",
-  transactionType: "Stock In",
-  quantity: "",
-  transactionDate: new Date().toISOString().slice(0, 10),
-  reference: "",
-  notes: "",
-};
-const emptyForm = {
-  sku: "",
-  name: "",
-  category: "Fabric",
-  unit: "Meters",
-  minimumStock: "0",
-  notes: "",
-};
-
 export default function Materials() {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-  const [query, setQuery] = useState("");
+    const [error, setError] = useState("");
+    const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("All");
-  const [showModal, setShowModal] = useState(false);
-  const [editing, setEditing] = useState<Material | null>(null);
-  const [form, setForm] = useState(emptyForm);
-  const [transactions, setTransactions] = useState<InventoryTransaction[]>([]);
-  const [showTransactionModal, setShowTransactionModal] = useState(false);
-  const [transactionSaving, setTransactionSaving] = useState(false);
-  const [transactionForm, setTransactionForm] = useState(emptyTransactionForm);
+    const [transactions, setTransactions] = useState<InventoryTransaction[]>([]);
 
   const loadMaterials = async () => {
     try {
@@ -118,150 +93,6 @@ export default function Materials() {
     (material) => getStatus(material) === "Out of Stock"
   ).length;
 
-  const openCreateModal = () => {
-    setEditing(null);
-    setForm(emptyForm);
-    setError("");
-    setShowModal(true);
-  };
-
-  const openEditModal = (material: Material) => {
-    setEditing(material);
-    setForm({
-      sku: material.sku,
-      name: material.name,
-      category: material.category,
-      unit: material.unit,
-      minimumStock: String(material.minimum_stock),
-      notes: material.notes,
-    });
-    setError("");
-    setShowModal(true);
-  };
-
-  const saveMaterial = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    const minimumStock = Number(form.minimumStock);
-
-    if (!form.sku.trim() || !form.name.trim()) {
-      setError("SKU and material name are required.");
-      return;
-    }
-
-    if (!Number.isFinite(minimumStock) || minimumStock < 0) {
-      setError("Minimum stock must be a valid non-negative number.");
-      return;
-    }
-
-    try {
-      setSaving(true);
-      setError("");
-
-      const payload = {
-        sku: form.sku.trim(),
-        name: form.name.trim(),
-        category: form.category,
-        unit: form.unit,
-        minimumStock,
-        notes: form.notes.trim(),
-      };
-
-      if (editing) {
-        await invoke("update_material", {
-          id: editing.id,
-          ...payload,
-        });
-        setSuccess("Material updated successfully.");
-      } else {
-        await invoke("create_material", payload);
-        setSuccess("Material created successfully.");
-      }
-
-      setShowModal(false);
-      setEditing(null);
-      setForm(emptyForm);
-      await loadMaterials();
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const openTransactionModal = (material?: Material) => {
-    setTransactionForm({
-      ...emptyTransactionForm,
-      materialId: material?.id || "",
-    });
-    setError("");
-    setSuccess("");
-    setShowTransactionModal(true);
-  };
-
-  const saveTransaction = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    const quantity = Number(transactionForm.quantity);
-
-    if (!transactionForm.materialId) {
-      setError("Please select a material.");
-      return;
-    }
-
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      setError("Quantity must be a valid positive number.");
-      return;
-    }
-
-    if (!transactionForm.transactionDate) {
-      setError("Transaction date is required.");
-      return;
-    }
-
-    try {
-      setTransactionSaving(true);
-      setError("");
-      setSuccess("");
-
-      await invoke<InventoryTransaction>("create_inventory_transaction", {
-        materialId: transactionForm.materialId,
-        transactionType: transactionForm.transactionType,
-        quantity,
-        transactionDate: transactionForm.transactionDate,
-        reference: transactionForm.reference.trim(),
-        notes: transactionForm.notes.trim(),
-      });
-
-      setShowTransactionModal(false);
-      setTransactionForm(emptyTransactionForm);
-      setSuccess(`${transactionForm.transactionType} recorded successfully.`);
-
-      await Promise.all([loadMaterials(), loadTransactions()]);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setTransactionSaving(false);
-    }
-  };
-  const deleteMaterial = async (material: Material) => {
-    const confirmed = window.confirm(
-      `Delete ${material.name} (${material.sku})? Materials with transaction history cannot be deleted.`
-    );
-
-    if (!confirmed) return;
-
-    try {
-      setError("");
-      setSuccess("");
-      await invoke("delete_material", { id: material.id });
-      setSuccess("Material deleted successfully.");
-      await loadMaterials();
-    } catch (err) {
-      setError(String(err));
-    }
-  };
-
   return (
     <div className="materials-module">
       <div className="materials-header">
@@ -278,13 +109,6 @@ export default function Materials() {
           >
             <RefreshCw size={15} />
             Refresh
-          </button>
-          <button className="button button-secondary" onClick={() => openTransactionModal()}>
-            <Package size={15} />
-            Stock In / Out
-          </button>          <button className="button button-primary" onClick={openCreateModal}>
-            <Plus size={16} />
-            Add material
           </button>
         </div>
       </div>
@@ -324,14 +148,6 @@ export default function Materials() {
           <AlertTriangle size={15} />
           <span>{error}</span>
           <button onClick={() => setError("")}><X size={14} /></button>
-        </div>
-      )}
-
-      {success && (
-        <div className="materials-message success">
-          <CheckCircle2 size={15} />
-          <span>{success}</span>
-          <button onClick={() => setSuccess("")}><X size={14} /></button>
         </div>
       )}
 
@@ -385,13 +201,12 @@ export default function Materials() {
                   <th>CURRENT STOCK</th>
                   <th>MIN. STOCK</th>
                   <th>STATUS</th>
-                  <th>ACTIONS</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredMaterials.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="empty-row">
+                    <td colSpan={6} className="empty-row">
                       {materials.length === 0
                         ? "No materials added yet. Add your first material to get started."
                         : "No materials match your search or selected filter."}
@@ -425,24 +240,6 @@ export default function Materials() {
                             <i />
                             {status}
                           </span>
-                        </td>
-                        <td>
-                          <div className="materials-actions">
-                            <button
-                              className="more-button"
-                              title="Edit material"
-                              onClick={() => openEditModal(material)}
-                            >
-                              <Pencil size={14} />
-                            </button>
-                            <button
-                              className="more-button materials-delete"
-                              title="Delete material"
-                              onClick={() => void deleteMaterial(material)}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
                         </td>
                       </tr>
                     );
@@ -506,7 +303,7 @@ export default function Materials() {
                         {transaction.quantity_change}
                         {material ? ` ${material.unit}` : ""}
                       </td>
-                      <td>{transaction.reference || "—"}</td>
+                      <td>{transaction.reference || "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"}</td>
                     </tr>
                   );
                 })
@@ -516,251 +313,6 @@ export default function Materials() {
         </div>
       </section>
 
-      {showModal && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !saving) {
-              setShowModal(false);
-            }
-          }}
-        >
-          <form className="create-modal materials-modal" onSubmit={saveMaterial}>
-            <div className="modal-heading">
-              <div>
-                <span className="modal-kicker">INVENTORY MANAGEMENT</span>
-                <h2>{editing ? "Edit material" : "Add new material"}</h2>
-                <p>Enter the material details below.</p>
-              </div>
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => setShowModal(false)}
-                disabled={saving}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="materials-form-grid">
-              <label>
-                Material name *
-                <input
-                  required
-                  value={form.name}
-                  onChange={(event) => setForm({ ...form, name: event.target.value })}
-                  placeholder="e.g. Cotton Fabric"
-                />
-              </label>
-
-              <label>
-                SKU *
-                <input
-                  required
-                  value={form.sku}
-                  onChange={(event) => setForm({ ...form, sku: event.target.value })}
-                  placeholder="e.g. FAB-001"
-                />
-              </label>
-
-              <label>
-                Category
-                <select
-                  value={form.category}
-                  onChange={(event) => setForm({ ...form, category: event.target.value })}
-                >
-                  <option>Fabric</option>
-                  <option>Thread</option>
-                  <option>Accessory</option>
-                  <option>Packaging</option>
-                  <option>Label</option>
-                  <option>Other</option>
-                </select>
-              </label>
-
-              <label>
-                Unit
-                <select
-                  value={form.unit}
-                  onChange={(event) => setForm({ ...form, unit: event.target.value })}
-                >
-                  <option>Meters</option>
-                  <option>Yards</option>
-                  <option>Pieces</option>
-                  <option>Kg</option>
-                  <option>Rolls</option>
-                  <option>Boxes</option>
-                  <option>Cones</option>
-                </select>
-              </label>
-
-              <label className="materials-form-full">
-                Minimum stock level
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={form.minimumStock}
-                  onChange={(event) => setForm({ ...form, minimumStock: event.target.value })}
-                />
-              </label>
-
-              <label className="materials-form-full">
-                Notes
-                <textarea
-                  value={form.notes}
-                  onChange={(event) => setForm({ ...form, notes: event.target.value })}
-                  placeholder="Optional material details..."
-                  rows={3}
-                />
-              </label>
-            </div>
-
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => setShowModal(false)}
-                disabled={saving}
-              >
-                Cancel
-              </button>
-              <button type="submit" className="button button-primary" disabled={saving}>
-                {saving ? "Saving..." : editing ? "Save changes" : "Create material"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-      {showTransactionModal && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !transactionSaving) {
-              setShowTransactionModal(false);
-            }
-          }}
-        >
-          <form className="create-modal materials-modal" onSubmit={saveTransaction}>
-            <div className="modal-heading">
-              <div>
-                <span className="modal-kicker">INVENTORY MANAGEMENT</span>
-                <h2>Record stock transaction</h2>
-                <p>Record incoming or outgoing material stock.</p>
-              </div>
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => setShowTransactionModal(false)}
-                disabled={transactionSaving}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="materials-form-grid">
-              <label className="materials-form-full">
-                Material *
-                <select
-                  required
-                  value={transactionForm.materialId}
-                  onChange={(event) =>
-                    setTransactionForm({ ...transactionForm, materialId: event.target.value })
-                  }
-                >
-                  <option value="">Select material</option>
-                  {materials.map((material) => (
-                    <option key={material.id} value={material.id}>
-                      {material.name} ({material.sku})
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                Transaction type *
-                <select
-                  value={transactionForm.transactionType}
-                  onChange={(event) =>
-                    setTransactionForm({ ...transactionForm, transactionType: event.target.value })
-                  }
-                >
-                  <option value="Stock In">Stock In</option>
-                  <option value="Stock Out">Stock Out</option>
-                </select>
-              </label>
-
-              <label>
-                Quantity *
-                <input
-                  type="number"
-                  required
-                  min="0.000001"
-                  step="any"
-                  value={transactionForm.quantity}
-                  onChange={(event) =>
-                    setTransactionForm({ ...transactionForm, quantity: event.target.value })
-                  }
-                  placeholder="Enter quantity"
-                />
-              </label>
-
-              <label>
-                Transaction date *
-                <input
-                  type="date"
-                  required
-                  value={transactionForm.transactionDate}
-                  onChange={(event) =>
-                    setTransactionForm({ ...transactionForm, transactionDate: event.target.value })
-                  }
-                />
-              </label>
-
-              <label>
-                Reference
-                <input
-                  value={transactionForm.reference}
-                  onChange={(event) =>
-                    setTransactionForm({ ...transactionForm, reference: event.target.value })
-                  }
-                  placeholder="e.g. Production or invoice ID"
-                />
-              </label>
-
-              <label className="materials-form-full">
-                Notes
-                <textarea
-                  rows={3}
-                  value={transactionForm.notes}
-                  onChange={(event) =>
-                    setTransactionForm({ ...transactionForm, notes: event.target.value })
-                  }
-                  placeholder="Optional transaction details..."
-                />
-              </label>
-            </div>
-
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => setShowTransactionModal(false)}
-                disabled={transactionSaving}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="button button-primary"
-                disabled={transactionSaving || materials.length === 0}
-              >
-                {transactionSaving ? "Saving..." : "Record transaction"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </div>
   );
 }

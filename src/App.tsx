@@ -22,6 +22,7 @@ import {
   Bell,
   Search,
   CalendarDays,
+  ChevronRight,
   CheckCircle2,
   ChevronLeft,
   CircleHelp,
@@ -41,7 +42,7 @@ import {
   Users,
   X,
   Wrench,
-} from "lucide-react";
+  RefreshCw,} from "lucide-react";
 import Production from "./Production";
 import Planning from "./Planning";
 import InventoryTransactions from "./InventoryTransactions";
@@ -90,6 +91,42 @@ type ProductionEntry = {
   created_at: string;
 };
 
+type DashboardWorker = {
+  id: string;
+  status: string;
+};
+
+type DashboardMachine = {
+  id: string;
+  status: string;
+  capacity_per_hour: number;
+  capacity_unit: string;
+};
+
+type DashboardMaterial = {
+  id: string;
+  name: string;
+  current_stock: number;
+  minimum_stock: number;
+  unit: string;
+};
+type DashboardProductBomItem = {
+  id: string;
+  material_id: string;
+  material_name: string;
+  sku: string;
+  unit: string;
+  quantity_per_unit: number;
+  current_stock: number;
+};
+
+type DashboardProductBom = {
+  id: string;
+  product_name: string;
+  created_at: string;
+  items: DashboardProductBomItem[];
+};
+
 type Order = {
   id: string;
   buyer: string;
@@ -98,8 +135,13 @@ type Order = {
   due: string;
   progress: number;
   status: OrderStatus;
+  product_category: string;
+  fabric_type: string;
+  fabric_composition: string;
+  fabric_gsm: number | null;
+  size_range: string;
+  size_breakdown: string;
 };
-
 const navGroups = [
   {
     label: "WORKSPACE",
@@ -143,6 +185,20 @@ function App() {
     localStorage.setItem("orderfit-theme", theme);
   }, [theme]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [selectedRoadmapOrderId, setSelectedRoadmapOrderId] = useState<string>("");
+
+  const [dashboardWorkers, setDashboardWorkers] =
+    useState<DashboardWorker[]>([]);
+  const [dashboardMachines, setDashboardMachines] =
+    useState<DashboardMachine[]>([]);
+  const [dashboardMaterials, setDashboardMaterials] =
+    useState<DashboardMaterial[]>([]);
+  const [dashboardProductBoms, setDashboardProductBoms] =
+    useState<DashboardProductBom[]>([]);
+  const [dashboardResourcesLoading, setDashboardResourcesLoading] =
+    useState(false);
+  const [dashboardResourceError, setDashboardResourceError] =
+    useState("");
 
   const [productionEntries, setProductionEntries] =
   useState<ProductionEntry[]>([]);
@@ -159,8 +215,137 @@ const [productionError, setProductionError] =
   const [query, setQuery] = useState("");
   const [trendDays, setTrendDays] = useState<7 | 14 | 30>(7);
   const [filter, setFilter] = useState("All orders");
+
+  const dashboardNotifications = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const notifications: {
+      id: string;
+      orderId: string;
+      title: string;
+      message: string;
+      severity: "critical" | "warning" | "info";
+      dateLabel: string;
+    }[] = [];
+
+    orders.forEach((order) => {
+      if (order.status === "Completed") return;
+
+      const match = order.due.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!match) return;
+
+      const dueDate = new Date(
+        Number(match[1]),
+        Number(match[2]) - 1,
+        Number(match[3])
+      );
+      dueDate.setHours(0, 0, 0, 0);
+
+      const daysRemaining = Math.round(
+        (dueDate.getTime() - today.getTime()) / 86400000
+      );
+
+      const dateLabel = dueDate.toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+
+      if (daysRemaining < 0) {
+        notifications.push({
+          id: `overdue-${order.id}`,
+          orderId: order.id,
+          title: "Order overdue",
+          message: `${order.id} · ${order.buyer} — deadline passed on ${dateLabel}`,
+          severity: "critical",
+          dateLabel,
+        });
+      } else if (order.status === "At Risk") {
+        notifications.push({
+          id: `risk-${order.id}`,
+          orderId: order.id,
+          title: "Order at risk",
+          message: `${order.id} · ${order.buyer} — production needs attention`,
+          severity: "warning",
+          dateLabel,
+        });
+      } else if (daysRemaining <= 3) {
+        notifications.push({
+          id: `deadline-${order.id}`,
+          orderId: order.id,
+          title: "Upcoming delivery deadline",
+          message: `${order.id} · ${order.buyer} — due ${dateLabel}`,
+          severity: "info",
+          dateLabel,
+        });
+      }
+    });
+
+    const severityOrder = { critical: 0, warning: 1, info: 2 };
+
+    return notifications.sort(
+      (a, b) => severityOrder[a.severity] - severityOrder[b.severity]
+    );
+  }, [orders]);
+
+  const unreadNotificationCount = dashboardNotifications.filter(
+    (notification) => !readNotificationIds.includes(notification.id)
+  ).length;
+
+  const openOrderNotification = (orderId: string, notificationId: string) => {
+    setReadNotificationIds((previous) =>
+      previous.includes(notificationId)
+        ? previous
+        : [...previous, notificationId]
+    );
+    setNotificationOpen(false);
+    setFilter("All orders");
+    setQuery(orderId);
+    setPage("Orders");
+  };
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [selectedDashboardDate, setSelectedDashboardDate] = useState(() => new Date());
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const today = new Date();
+    return new Date(today.getFullYear(), today.getMonth(), 1);
+  });
+
+  const calendarDays = (() => {
+    const year = calendarMonth.getFullYear();
+    const month = calendarMonth.getMonth();
+    const firstWeekday = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const previousMonthDays = new Date(year, month, 0).getDate();
+
+    return Array.from({ length: 42 }, (_, index) => {
+      const dayNumber = index - firstWeekday + 1;
+      if (dayNumber < 1) {
+        return { date: new Date(year, month - 1, previousMonthDays + dayNumber), outsideMonth: true };
+      }
+      if (dayNumber > daysInMonth) {
+        return { date: new Date(year, month + 1, dayNumber - daysInMonth), outsideMonth: true };
+      }
+      return { date: new Date(year, month, dayNumber), outsideMonth: false };
+    });
+  })();
+
+  const formatCalendarDate = (date: Date) =>
+    date.toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    });
+
+  const isSameCalendarDay = (first: Date, second: Date) =>
+    first.getFullYear() === second.getFullYear() &&
+    first.getMonth() === second.getMonth() &&
+    first.getDate() === second.getDate();
+  const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState("");
@@ -285,6 +470,59 @@ const handleLogout = async () => {
   };
 }, [profileMenuOpen]);
 
+  // Close notification dropdown on outside click or Escape.
+  useEffect(() => {
+    if (!notificationOpen) return;
+
+    const handleNotificationPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+
+      if (
+        target instanceof Element &&
+        !target.closest(".notification-container")
+      ) {
+        setNotificationOpen(false);
+      }
+    };
+
+    const handleNotificationKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setNotificationOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handleNotificationPointerDown);
+    document.addEventListener("keydown", handleNotificationKeyDown);
+
+    return () => {
+      document.removeEventListener("pointerdown", handleNotificationPointerDown);
+      document.removeEventListener("keydown", handleNotificationKeyDown);
+    };
+  }, [notificationOpen]);
+// Close dashboard calendar on outside click or Escape.
+  useEffect(() => {
+    if (!calendarOpen) return;
+
+    const handleCalendarPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && !target.closest(".dashboard-calendar-container")) {
+        setCalendarOpen(false);
+      }
+    };
+
+    const handleCalendarKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setCalendarOpen(false);
+    };
+
+    document.addEventListener("pointerdown", handleCalendarPointerDown);
+    document.addEventListener("keydown", handleCalendarKeyDown);
+
+    return () => {
+      document.removeEventListener("pointerdown", handleCalendarPointerDown);
+      document.removeEventListener("keydown", handleCalendarKeyDown);
+    };
+  }, [calendarOpen]);
+
   const [showOrderModal, setShowOrderModal] = useState(false);
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
   const [deletingOrder, setDeletingOrder] = useState<Order | null>(null);
@@ -295,7 +533,15 @@ const handleLogout = async () => {
   const [formDue, setFormDue] = useState("");
   const [formProgress, setFormProgress] = useState("0");
   const [formStatus, setFormStatus] = useState<OrderStatus>("On Track");
-
+  // Optional product specification fields for BOM intelligence.
+  const [formProductCategory, setFormProductCategory] = useState("");
+  const [formFabricType, setFormFabricType] = useState("");
+  const [formFabricComposition, setFormFabricComposition] = useState("");
+  const [formFabricGsm, setFormFabricGsm] = useState("");
+  const [formSizeRange, setFormSizeRange] = useState("");
+  const [formSizeBreakdown, setFormSizeBreakdown] = useState<
+    Array<{ size: string; quantity: string }>
+  >([]);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -333,6 +579,58 @@ const loadProductionEntries = async () => {
     setProductionLoading(false);
   }
 };
+// Load dashboard resource data independently.
+const loadDashboardResources = async () => {
+  setDashboardResourcesLoading(true);
+  setDashboardResourceError("");
+
+  try {
+    const results = await Promise.allSettled([
+      invoke<DashboardWorker[]>("list_workers"),
+      invoke<DashboardMachine[]>("list_machines"),
+      invoke<DashboardMaterial[]>("list_materials"),
+      invoke<DashboardProductBom[]>("list_product_boms"),
+    ]);
+
+    const failures: string[] = [];
+
+    if (results[0].status === "fulfilled") {
+      setDashboardWorkers(results[0].value);
+    } else {
+      failures.push("Workers");
+      console.error("Failed to load workers:", results[0].reason);
+    }
+
+    if (results[1].status === "fulfilled") {
+      setDashboardMachines(results[1].value);
+    } else {
+      failures.push("Machines");
+      console.error("Failed to load machines:", results[1].reason);
+    }
+
+    if (results[2].status === "fulfilled") {
+      setDashboardMaterials(results[2].value);
+    } else {
+      failures.push("Materials");
+      console.error("Failed to load materials:", results[2].reason);
+    }
+
+    if (results[3].status === "fulfilled") {
+      setDashboardProductBoms(results[3].value);
+    } else {
+      failures.push("Product BOMs");
+      console.error("Failed to load product BOMs:", results[3].reason);
+    }
+
+    if (failures.length > 0) {
+      setDashboardResourceError(
+        "Unable to load: " + failures.join(", ") + "."
+      );
+    }
+  } finally {
+    setDashboardResourcesLoading(false);
+  }
+};
 
   useEffect(() => {
   if (currentUser) {
@@ -346,6 +644,12 @@ const loadProductionEntries = async () => {
   }
 }, [page, currentUser]);
 
+useEffect(() => {
+  if (currentUser && page === "Dashboard") {
+    void loadDashboardResources();
+  }
+}, [page, currentUser]);
+
   useEffect(() => {
     if (!currentUser) return;
 
@@ -353,6 +657,7 @@ const loadProductionEntries = async () => {
       void loadOrders();
       if (page === "Dashboard") {
         void loadProductionEntries();
+        void loadDashboardResources();
       }
     };
 
@@ -384,6 +689,12 @@ const loadProductionEntries = async () => {
     setFormDue("");
     setFormProgress("0");
     setFormStatus("On Track");
+    setFormProductCategory("");
+    setFormFabricType("");
+    setFormFabricComposition("");
+    setFormFabricGsm("");
+    setFormSizeRange("");
+    setFormSizeBreakdown([]);
     setEditingOrder(null);
   };
 
@@ -408,6 +719,38 @@ const loadProductionEntries = async () => {
 );
     setFormProgress(String(order.progress));
     setFormStatus(order.status);
+    setFormProductCategory(order.product_category || "");
+    setFormFabricType(order.fabric_type || "");
+    setFormFabricComposition(order.fabric_composition || "");
+    setFormFabricGsm(
+      order.fabric_gsm == null ? "" : String(order.fabric_gsm)
+    );
+    setFormSizeRange(order.size_range || "");
+    setFormSizeBreakdown(() => {
+      try {
+        const parsed: unknown = JSON.parse(order.size_breakdown || "[]");
+
+        if (!Array.isArray(parsed)) return [];
+
+        return parsed.map((item: unknown) => {
+          if (typeof item !== "object" || item === null) {
+            return { size: "", quantity: "" };
+          }
+
+          const row = item as {
+            size?: unknown;
+            quantity?: unknown;
+          };
+
+          return {
+            size: String(row.size ?? ""),
+            quantity: String(row.quantity ?? ""),
+          };
+        });
+      } catch {
+        return [];
+      }
+    });
 
     setDatabaseError("");
     setShowOrderModal(true);
@@ -455,6 +798,64 @@ const loadProductionEntries = async () => {
       setDatabaseError("Progress must be between 0 and 100.");
       return;
     }
+    // Validate optional product specifications.
+    const fabricGsmValue = formFabricGsm.trim()
+      ? Number(formFabricGsm)
+      : null;
+
+    if (
+      fabricGsmValue !== null &&
+      (!Number.isInteger(fabricGsmValue) || fabricGsmValue <= 0)
+    ) {
+      setDatabaseError("Fabric GSM must be a positive whole number.");
+      return;
+    }
+
+    const normalizedSizeBreakdown = formSizeBreakdown.map((row) => ({
+      size: row.size.trim(),
+      quantity: Number(row.quantity),
+    }));
+
+    if (normalizedSizeBreakdown.length > 0) {
+      const hasInvalidRow = normalizedSizeBreakdown.some(
+        (row) =>
+          !row.size ||
+          !Number.isInteger(row.quantity) ||
+          row.quantity <= 0
+      );
+
+      if (hasInvalidRow) {
+        setDatabaseError(
+          "Each size needs a name and a positive whole-number quantity."
+        );
+        return;
+      }
+
+      const normalizedSizeNames = normalizedSizeBreakdown.map(
+        (row) => row.size.toLowerCase()
+      );
+
+      if (new Set(normalizedSizeNames).size !== normalizedSizeNames.length) {
+        setDatabaseError("Duplicate sizes are not allowed.");
+        return;
+      }
+
+      const sizeQuantityTotal = normalizedSizeBreakdown.reduce(
+        (total, row) => total + row.quantity,
+        0
+      );
+
+      if (sizeQuantityTotal !== quantityValue) {
+        setDatabaseError(
+          `Size breakdown total (${sizeQuantityTotal}) must equal order quantity (${quantityValue}).`
+        );
+        return;
+      }
+    }
+
+    const sizeBreakdownPayload = JSON.stringify(
+      normalizedSizeBreakdown
+    );
 
     try {
       setSaving(true);
@@ -467,6 +868,13 @@ const loadProductionEntries = async () => {
           buyer,
           product,
           quantity: `${quantityValue} pcs`,
+
+      productCategory: formProductCategory.trim(),
+      fabricType: formFabricType.trim(),
+      fabricComposition: formFabricComposition.trim(),
+      fabricGsm: fabricGsmValue,
+      sizeRange: formSizeRange.trim(),
+      sizeBreakdown: sizeBreakdownPayload,
           due: formDue.trim() || "To be scheduled",
           progress: progressValue,
           status: formStatus,
@@ -479,6 +887,13 @@ const loadProductionEntries = async () => {
           buyer,
           product,
           quantity: `${quantityValue} pcs`,
+
+      productCategory: formProductCategory.trim(),
+      fabricType: formFabricType.trim(),
+      fabricComposition: formFabricComposition.trim(),
+      fabricGsm: fabricGsmValue,
+      sizeRange: formSizeRange.trim(),
+      sizeBreakdown: sizeBreakdownPayload,
           due: formDue.trim() || "To be scheduled",
         });
 
@@ -594,6 +1009,143 @@ const productionStageData = useMemo(() => {
       ),
   }));
 }, [productionEntries]);
+const roadmapData = useMemo(() => {
+  const activeOrders = orders.filter(
+    (order) => order.status !== "Completed"
+  );
+
+  const sortedOrders = [...activeOrders].sort((a, b) => {
+    if (a.status === "At Risk" && b.status !== "At Risk") return -1;
+    if (b.status === "At Risk" && a.status !== "At Risk") return 1;
+
+    const dateA = new Date(a.due).getTime();
+    const dateB = new Date(b.due).getTime();
+
+    return (
+      (Number.isNaN(dateA) ? Infinity : dateA) -
+      (Number.isNaN(dateB) ? Infinity : dateB)
+    );
+  });
+
+  const order = sortedOrders.find((item) => item.id === selectedRoadmapOrderId) ?? sortedOrders[0];
+
+  if (!order) return null;
+
+  const target = Number.parseInt(
+    order.quantity.replace(/,/g, ""),
+    10
+  ) || 0;
+
+  const matchingBom = dashboardProductBoms.find(
+    (bom) =>
+      bom.product_name.trim().toLowerCase() ===
+      order.product.trim().toLowerCase()
+  );
+
+  const materialReadiness = dashboardResourcesLoading
+    ? { status: "checking" as const, shortages: [] as {
+        materialName: string; shortage: number; unit: string;
+      }[] }
+    : dashboardResourceError
+      ? { status: "unavailable" as const, shortages: [] as {
+          materialName: string; shortage: number; unit: string;
+        }[] }
+      : !matchingBom || matchingBom.items.length === 0
+        ? { status: "not-configured" as const, shortages: [] as {
+            materialName: string; shortage: number; unit: string;
+          }[] }
+        : (() => {
+            const shortages = matchingBom.items.flatMap((item) => {
+              const material = dashboardMaterials.find(
+                (entry) => entry.id === item.material_id
+              );
+
+              const required = target * item.quantity_per_unit;
+              const available = material?.current_stock ?? 0;
+              const shortage = Math.max(0, required - available);
+
+              return shortage > 0
+                ? [{
+                    materialName: item.material_name,
+                    shortage,
+                    unit: item.unit,
+                  }]
+                : [];
+            });
+
+            return {
+              status: shortages.length === 0
+                ? "ready" as const
+                : "shortage" as const,
+              shortages,
+            };
+          })();
+
+  const stages = ["Cutting", "Sewing", "Finishing", "QC"].map((stage) => {
+    const completed = productionEntries
+      .filter(
+        (entry) => entry.order_id === order.id && entry.stage === stage
+      )
+      .reduce(
+        (total, entry) => total + entry.completed_quantity,
+        0
+      );
+
+    const percentage = target > 0
+      ? Math.min(100, Math.round((completed / target) * 100))
+      : 0;
+
+    return {
+      name: stage,
+      completed,
+      percentage,
+      done: target > 0 && completed >= target,
+    };
+  });
+
+  const currentStageIndex = stages.findIndex((stage) => !stage.done);
+
+  const dueDate = new Date(order.due);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const validDueDate = !Number.isNaN(dueDate.getTime());
+
+  const daysBuffer = validDueDate
+    ? Math.ceil(
+        (new Date(
+          dueDate.getFullYear(),
+          dueDate.getMonth(),
+          dueDate.getDate()
+        ).getTime() - today.getTime()) / 86400000
+      )
+    : null;
+
+  return {
+    order,
+    target,
+    materialReadiness,
+    stages,
+    currentStageIndex,
+    expectedDate: validDueDate
+      ? dueDate.toLocaleDateString("en-US", {
+          month: "short",
+          day: "2-digit",
+          year: "numeric",
+        })
+      : "Not set",
+    daysBuffer,
+  };
+}, [
+  orders,
+  productionEntries,
+  selectedRoadmapOrderId,
+  dashboardProductBoms,
+  dashboardMaterials,
+  dashboardResourcesLoading,
+  dashboardResourceError,
+]);
+
 
 const dailyProductionTrend = useMemo(() => {
   const today = new Date();
@@ -1032,16 +1584,91 @@ if (!currentUser) {
           {page === "Dashboard" ? (
   <>
     <div className="dashboard-header">
-  <div className="dashboard-date">
-    <CalendarDays size={16} />
-    <span>
-      {new Date().toLocaleDateString("en-US", {
-        weekday: "short",
-        month: "long",
-        day: "numeric",
-        year: "numeric",
-      })}
-    </span>
+  <div className="dashboard-calendar-container">
+    <button
+      type="button"
+      className="dashboard-date"
+      onClick={() => setCalendarOpen((previous) => !previous)}
+      aria-label="Open dashboard calendar"
+      aria-expanded={calendarOpen}
+    >
+      <CalendarDays size={16} />
+      <span>{formatCalendarDate(selectedDashboardDate)}</span>
+      <ChevronRight size={14} className={`dashboard-calendar-chevron ${calendarOpen ? "is-open" : ""}`} />
+    </button>
+
+    {calendarOpen && (
+      <div className="dashboard-calendar-popup">
+        <div className="dashboard-calendar-heading">
+          <button
+            type="button"
+            className="dashboard-calendar-nav"
+            aria-label="Previous month"
+            onClick={() => setCalendarMonth((previous) => new Date(previous.getFullYear(), previous.getMonth() - 1, 1))}
+          >
+            <ChevronLeft size={17} />
+          </button>
+          <strong>
+            {calendarMonth.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
+          </strong>
+          <button
+            type="button"
+            className="dashboard-calendar-nav"
+            aria-label="Next month"
+            onClick={() => setCalendarMonth((previous) => new Date(previous.getFullYear(), previous.getMonth() + 1, 1))}
+          >
+            <ChevronRight size={17} />
+          </button>
+        </div>
+
+        <div className="dashboard-calendar-weekdays">
+          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
+            <span key={day}>{day}</span>
+          ))}
+        </div>
+
+        <div className="dashboard-calendar-days">
+          {calendarDays.map(({ date, outsideMonth }) => {
+            const isSelected = isSameCalendarDay(date, selectedDashboardDate);
+            const isToday = isSameCalendarDay(date, new Date());
+
+            return (
+              <button
+                type="button"
+                key={`${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`}
+                className={[
+                  "dashboard-calendar-day",
+                  outsideMonth ? "is-outside" : "",
+                  isSelected ? "is-selected" : "",
+                  isToday ? "is-today" : "",
+                ].filter(Boolean).join(" ")}
+                onClick={() => {
+                  setSelectedDashboardDate(date);
+                  setCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1));
+                  setCalendarOpen(false);
+                }}
+              >
+                {date.getDate()}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="dashboard-calendar-footer">
+          <button
+            type="button"
+            onClick={() => {
+              const today = new Date();
+              setSelectedDashboardDate(today);
+              setCalendarMonth(new Date(today.getFullYear(), today.getMonth(), 1));
+              setCalendarOpen(false);
+            }}
+          >
+            Today
+          </button>
+        </div>
+      </div>
+    )}
   </div>
 
   <div className="dashboard-search">
@@ -1056,23 +1683,76 @@ if (!currentUser) {
     <kbd>Search</kbd>
   </div>
 
+  <div className="notification-container">
   <button
     type="button"
     className="dashboard-notification"
-    onClick={() => {
-      setFilter("At Risk");
-      setPage("Orders");
-    }}
-    aria-label={`Open ${atRiskCount} at-risk orders`}
-    title="View at-risk orders"
+    onClick={() => setNotificationOpen((previous) => !previous)}
+    aria-label={`Open ${unreadNotificationCount} unread notifications`}
+    aria-expanded={notificationOpen}
+    title="Notifications"
   >
     <Bell size={19} />
-    {atRiskCount > 0 && (
+    {unreadNotificationCount > 0 && (
       <span className="dashboard-notification-count">
-        {atRiskCount > 99 ? "99+" : atRiskCount}
+        {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
       </span>
     )}
   </button>
+
+  {notificationOpen && (
+    <div className="notification-dropdown">
+      <div className="notification-dropdown-header">
+        <div>
+          <strong>Notifications</strong>
+          <span>{unreadNotificationCount} unread</span>
+        </div>
+        {unreadNotificationCount > 0 && (
+          <button
+            type="button"
+            onClick={() =>
+              setReadNotificationIds(dashboardNotifications.map((item) => item.id))
+            }
+          >
+            Mark all as read
+          </button>
+        )}
+      </div>
+
+      <div className="notification-list">
+        {dashboardNotifications.length === 0 ? (
+          <div className="notification-empty">
+            <Bell size={22} />
+            <strong>You're all caught up</strong>
+            <span>No order alerts at the moment.</span>
+          </div>
+        ) : (
+          dashboardNotifications.map((notification) => {
+            const isRead = readNotificationIds.includes(notification.id);
+
+            return (
+              <button
+                type="button"
+                key={notification.id}
+                className={`notification-item notification-${notification.severity} ${isRead ? "is-read" : "is-unread"}`}
+                onClick={() =>
+                  openOrderNotification(notification.orderId, notification.id)
+                }
+              >
+                <span className="notification-item-indicator" />
+                <span className="notification-item-content">
+                  <strong>{notification.title}</strong>
+                  <span>{notification.message}</span>
+                </span>
+                {!isRead && <span className="notification-unread-dot" />}
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  )}
+</div>
 </div>
 
 <div className="dashboard-title-row">
@@ -1126,6 +1806,132 @@ if (!currentUser) {
 />
 
               </div>
+
+              <section className="panel dashboard-order-roadmap">
+                {roadmapData ? (
+                  <>
+                    <div className="roadmap-heading">
+                      <div className="roadmap-title-group">
+                        <h2 className="roadmap-title">Order Completion Roadmap – <select className="roadmap-order-select" aria-label="Select running order" value={selectedRoadmapOrderId || roadmapData.order.id} onChange={(event) => setSelectedRoadmapOrderId(event.target.value)}>{orders.filter((order) => order.status !== "Completed").map((order) => (<option key={order.id} value={order.id}>{order.id}</option>))}</select></h2>
+                        <span className={`roadmap-status-badge ${roadmapData.order.status === "At Risk" ? "at-risk" : "on-track"}`}>
+                          {roadmapData.order.status}
+                        </span>
+                      </div>
+
+                      <div className="roadmap-meta">
+                        <span>
+                          Expected: <strong>{roadmapData.expectedDate}</strong>
+                        </span>
+                        <span className="roadmap-meta-divider">|</span>
+                        <strong>
+                          {roadmapData.daysBuffer === null
+                            ? "Buffer unavailable"
+                            : roadmapData.daysBuffer >= 0
+                              ? `${roadmapData.daysBuffer} Days Buffer`
+                              : `${Math.abs(roadmapData.daysBuffer)} Days Overdue`}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="roadmap-track">
+                      <div className="roadmap-connector" style={{ left: "8.333%", width: `${(roadmapData.stages.filter((stage) => stage.done).length + (roadmapData.materialReadiness.status === "ready" ? 1 : 0)) * 16.667}%` }} />
+                      {[
+                        { name: "Material Ready", kind: "material" },
+                        ...roadmapData.stages.map((stage) => ({
+                          name: stage.name,
+                          kind: "production",
+                          done: stage.done,
+                          percentage: stage.percentage,
+                        })),
+                        { name: "Shipment", kind: "untracked" },
+                      ].map((step, index) => {
+                        const isProduction = step.kind === "production";
+                        const isMaterial = step.kind === "material";
+                        const stageIndex = index - 1;
+                        const isDone = (isProduction && ("done" in step) && step.done) ||
+                          (isMaterial && roadmapData.materialReadiness.status === "ready");
+                        const isCurrent =
+                          isProduction &&
+                          !isDone &&
+                          stageIndex === roadmapData.currentStageIndex;
+
+                        const stateClass = isDone
+                          ? "done"
+                          : isCurrent
+                            ? "in-progress"
+                            : "pending";
+
+                        return (
+                          <div
+                            className={`roadmap-step ${stateClass}`}
+                            title={isMaterial && roadmapData.materialReadiness.status === "shortage"
+                              ? roadmapData.materialReadiness.shortages.map((item) =>
+                                  `${item.materialName}: ${Number(item.shortage.toFixed(2))} ${item.unit}`
+                                ).join(" | ")
+                              : undefined}
+                            key={step.name}
+                          >
+                            <div className="roadmap-marker">
+                              {isDone ? (
+                                <CheckCircle2 size={17} />
+                              ) : isCurrent ? (
+                                <Factory size={17} />
+                              ) : step.name === "Shipment" ? (
+                                <span className="roadmap-flag">⚑</span>
+                              ) : null}
+                            </div>
+
+                            <div className="roadmap-step-name">
+                              {step.name === "Material Ready" ? (
+                                <>Material<br />Ready</>
+                              ) : step.name}
+                            </div>
+
+                            <div className="roadmap-step-status">
+                              {isDone ? (
+                                <span className="roadmap-done-label">✓ Done</span>
+                              ) : isMaterial ? (
+                                roadmapData.materialReadiness.status === "checking" ? (
+                                  "Checking..."
+                                ) : roadmapData.materialReadiness.status === "unavailable" ? (
+                                  "Unavailable"
+                                ) : roadmapData.materialReadiness.status === "not-configured" ? (
+                                  "Not Configured"
+                                ) : roadmapData.materialReadiness.status === "shortage" ? (
+                                  <>
+                                    <span>Short by</span>
+                                    <strong>
+                                      {roadmapData.materialReadiness.shortages.map((item) =>
+                                        `${item.materialName}: ${Number(item.shortage.toFixed(2))} ${item.unit}`
+                                      ).join(" · ")}
+                                    </strong>
+                                  </>
+                                ) : (
+                                  "Pending"
+                                )
+                              ) : isCurrent ? (
+                                <>
+                                  <span>In Progress</span>
+                                  <strong>({("percentage" in step ? step.percentage : 0)}%)</strong>
+                                </>
+                              ) : step.kind === "untracked" ? (
+                                "Not tracked"
+                              ) : (
+                                "Pending"
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <div className="roadmap-empty">
+                    <h2>Order Completion Roadmap</h2>
+                    <p>No active orders available for the roadmap.</p>
+                  </div>
+                )}
+              </section>
 
               <div className="dashboard-grid dashboard-trend-grid">
 <section className="panel dashboard-trend-panel">
@@ -1482,6 +2288,106 @@ if (!currentUser) {
     </div>
   )}
 </section>
+              <section
+                className="panel dashboard-resource-panel"
+                style={{ marginBottom: "20px" }}
+              >
+                <div className="panel-heading">
+                  <div>
+                    <h2>Resource overview</h2>
+                    <p>Live workforce, machine and material availability</p>
+                  </div>
+
+                  <button
+                    className="text-button"
+                    onClick={() => void loadDashboardResources()}
+                    disabled={dashboardResourcesLoading}
+                  >
+                    <RefreshCw size={14} />
+                    {dashboardResourcesLoading ? "Refreshing..." : "Refresh"}
+                  </button>
+                </div>
+
+                {dashboardResourceError && (
+                  <p className="deadline-empty">
+                    {dashboardResourceError}
+                  </p>
+                )}
+
+                {dashboardResourcesLoading ? (
+                  <p className="deadline-empty">Loading factory resources...</p>
+                ) : (
+                  <div
+                    className="dashboard-resource-grid"
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+                      gap: "16px",
+                    }}
+                  >
+                    <div className="dashboard-resource-card">
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <Users size={19} />
+                        <h3>Workforce</h3>
+                      </div>
+                      <p>
+                        <strong>
+                          {dashboardWorkers.filter((worker) => worker.status === "Active").length}
+                        </strong>
+                        {" "}Active / {dashboardWorkers.length} Total
+                      </p>
+                      <p>
+                        On Leave: {dashboardWorkers.filter((worker) => worker.status === "On Leave").length}
+                      </p>
+                      <p>
+                        Inactive: {dashboardWorkers.filter((worker) => worker.status === "Inactive").length}
+                      </p>
+                    </div>
+
+                    <div className="dashboard-resource-card">
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <Wrench size={19} />
+                        <h3>Machines</h3>
+                      </div>
+                      <p>
+                        <strong>
+                          {dashboardMachines.filter((machine) => machine.status === "Active").length}
+                        </strong>
+                        {" "}Active / {dashboardMachines.length} Total
+                      </p>
+                      <p>
+                        Idle: {dashboardMachines.filter((machine) => machine.status === "Idle").length}
+                      </p>
+                      <p>
+                        Maintenance: {dashboardMachines.filter((machine) => machine.status === "Maintenance").length}
+                      </p>
+                      <p>
+                        Inactive: {dashboardMachines.filter((machine) => machine.status === "Inactive").length}
+                      </p>
+                    </div>
+
+                    <div className="dashboard-resource-card">
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <Boxes size={19} />
+                        <h3>Materials</h3>
+                      </div>
+                      <p>
+                        <strong>
+                          {dashboardMaterials.filter((material) => material.current_stock > material.minimum_stock).length}
+                        </strong>
+                        {" "}In Stock / {dashboardMaterials.length} Total
+                      </p>
+                      <p>
+                        Low Stock: {dashboardMaterials.filter((material) => material.current_stock > 0 && material.current_stock <= material.minimum_stock).length}
+                      </p>
+                      <p>
+                        Out of Stock: {dashboardMaterials.filter((material) => material.current_stock <= 0).length}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </section>
+
 <div className="lower-grid">
                 <section className="panel orders-panel">
                   <div className="panel-heading">
@@ -1729,7 +2635,7 @@ if (!currentUser) {
           }}
         >
           <form
-            className="create-modal"
+            className="create-modal order-specification-modal"
             onSubmit={handleOrderSubmit}
           >
             <div className="modal-heading">
@@ -1816,6 +2722,178 @@ if (!currentUser) {
   onChange={(e) => setFormDue(e.target.value)}
 />
             </label>
+
+            {/* Product specifications for BOM intelligence */}
+            <div
+              style={{
+                gridColumn: "1 / -1",
+                display: "grid",
+                gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                gap: "12px",
+                padding: "14px",
+                border: "1px solid var(--border-color, #e5e7eb)",
+                borderRadius: "10px",
+              }}
+            >
+              <div style={{ gridColumn: "1 / -1" }}>
+                <strong style={{ fontSize: "14px" }}>Product specifications</strong>
+                <p style={{ margin: "4px 0 0", fontSize: "12px", color: "var(--text-muted)" }}>
+                  Optional details used to calculate material requirements.
+                </p>
+              </div>
+
+              <label>
+                Product category
+                <input
+                  value={formProductCategory}
+                  onChange={(e) => setFormProductCategory(e.target.value)}
+                  placeholder="e.g. Knitwear, Woven, Denim"
+                />
+              </label>
+
+              <label>
+                Fabric type
+                <input
+                  value={formFabricType}
+                  onChange={(e) => setFormFabricType(e.target.value)}
+                  placeholder="e.g. Single Jersey, Twill"
+                />
+              </label>
+
+              <label>
+                Fabric composition
+                <input
+                  value={formFabricComposition}
+                  onChange={(e) => setFormFabricComposition(e.target.value)}
+                  placeholder="e.g. 100% Cotton"
+                />
+              </label>
+
+              <label>
+                Fabric GSM
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={formFabricGsm}
+                  onChange={(e) => setFormFabricGsm(e.target.value)}
+                  placeholder="e.g. 180"
+                />
+              </label>
+
+              <label style={{ gridColumn: "1 / -1" }}>
+                Size range
+                <input
+                  value={formSizeRange}
+                  onChange={(e) => setFormSizeRange(e.target.value)}
+                  placeholder="e.g. S-XXL"
+                />
+              </label>
+
+              <div style={{ gridColumn: "1 / -1", display: "grid", gap: "10px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "10px",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div>
+                    <strong style={{ fontSize: "13px" }}>Size-wise quantity breakdown</strong>
+                    <p style={{ margin: "4px 0 0", fontSize: "12px", color: "var(--text-muted)" }}>
+                      Optional. If entered, size quantities must equal the order quantity.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() =>
+                      setFormSizeBreakdown((current) => [
+                        ...current,
+                        { size: "", quantity: "" },
+                      ])
+                    }
+                    disabled={saving}
+                  >
+                    <Plus size={14} />
+                    Add size
+                  </button>
+                </div>
+
+                {formSizeBreakdown.map((row, index) => (
+                  <div
+                    key={index}
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr auto",
+                      gap: "10px",
+                      alignItems: "center",
+                    }}
+                  >
+                    <input
+                      value={row.size}
+                      onChange={(e) =>
+                        setFormSizeBreakdown((current) =>
+                          current.map((item, i) =>
+                            i === index ? { ...item, size: e.target.value } : item
+                          )
+                        )
+                      }
+                      placeholder="Size (e.g. M)"
+                      aria-label={`Size ${index + 1}`}
+                    />
+
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={row.quantity}
+                      onChange={(e) =>
+                        setFormSizeBreakdown((current) =>
+                          current.map((item, i) =>
+                            i === index ? { ...item, quantity: e.target.value } : item
+                          )
+                        )
+                      }
+                      placeholder="Quantity (pcs)"
+                      aria-label={`Quantity for size ${index + 1}`}
+                    />
+
+                    <button
+                      type="button"
+                      className="icon-button"
+                      onClick={() =>
+                        setFormSizeBreakdown((current) =>
+                          current.filter((_, i) => i !== index)
+                        )
+                      }
+                      disabled={saving}
+                      aria-label={`Remove size ${index + 1}`}
+                      title="Remove size"
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+                ))}
+
+                {formSizeBreakdown.length > 0 && (
+                  <p style={{ margin: 0, fontSize: "12px", color: "var(--text-muted)" }}>
+                    Size total:{" "}
+                    <strong>
+                      {formSizeBreakdown.reduce(
+                        (total, row) => total + (Number(row.quantity) || 0),
+                        0
+                      ).toLocaleString()}
+                    </strong>
+                    {" / "}
+                    {Number(formQuantity || 0).toLocaleString()} pcs
+                  </p>
+                )}
+              </div>
+            </div>
 
             {editingOrder && (
               <>
@@ -2158,6 +3236,27 @@ function OrderTable({
 }
 
 export default App;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

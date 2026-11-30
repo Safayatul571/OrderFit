@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Plus,
@@ -10,7 +10,6 @@ import {
   X,
   CheckCircle2,
   AlertTriangle,
-  CalendarDays,
   UserRound,
   ShieldCheck,
 } from "lucide-react";
@@ -164,7 +163,7 @@ export default function Workers() {
       const normalizedPhone = phone.replace(/[\s\-()+]/g, "");
 
       if (!/^\d{7,15}$/.test(normalizedPhone)) {
-        setError("Enter a valid phone number (7–15 digits).");
+        setError("Enter a valid phone number (7â€“15 digits).");
         return;
       }
     }
@@ -272,44 +271,6 @@ export default function Workers() {
         </div>
       </div>
 
-      <div className="materials-metrics">
-        <div className="materials-metric">
-          <div className="materials-metric-icon violet">
-            <Users size={18} />
-          </div>
-          <span>Total workforce</span>
-          <strong>{workers.length}</strong>
-          <small>Registered employees</small>
-        </div>
-
-        <div className="materials-metric">
-          <div className="materials-metric-icon green">
-            <ShieldCheck size={18} />
-          </div>
-          <span>Active workers</span>
-          <strong>{activeCount}</strong>
-          <small>Currently active employees</small>
-        </div>
-
-        <div className="materials-metric">
-          <div className="materials-metric-icon orange">
-            <CalendarDays size={18} />
-          </div>
-          <span>On leave</span>
-          <strong>{leaveCount}</strong>
-          <small>Employees currently on leave</small>
-        </div>
-
-        <div className="materials-metric">
-          <div className="materials-metric-icon red">
-            <UserRound size={18} />
-          </div>
-          <span>Inactive workers</span>
-          <strong>{inactiveCount}</strong>
-          <small>Inactive employee records</small>
-        </div>
-      </div>
-
       {error && !showModal && (
         <div className="materials-message error">
           <AlertTriangle size={15} />
@@ -372,7 +333,7 @@ export default function Workers() {
             <RefreshCw size={18} className="production-spinning" />
             Loading workers...
           </div>
-        ) : query.trim() ? (
+        ) : (
           <div className="table-wrap materials-table-wrap">
             <table>
               <thead>
@@ -413,21 +374,21 @@ export default function Workers() {
 
                       <td>
                         <div className="workers-detail-cell">
-                          <strong>{worker.designation || "â€”"}</strong>
+                          <strong>{worker.designation || "Ã¢â‚¬â€"}</strong>
                           <small>{worker.department || "No department"}</small>
                         </div>
                       </td>
 
-                      <td>{worker.phone || "â€”"}</td>
+                      <td>{worker.phone || "Ã¢â‚¬â€"}</td>
 
-                      <td>{worker.joining_date || "â€”"}</td>
+                      <td>{worker.joining_date || "Ã¢â‚¬â€"}</td>
 
                       <td>
                         <span
                           className="workers-skills-cell"
                           title={worker.skills}
                         >
-                          {worker.skills || "â€”"}
+                          {worker.skills || "Ã¢â‚¬â€"}
                         </span>
                       </td>
 
@@ -467,7 +428,7 @@ export default function Workers() {
               </tbody>
             </table>
           </div>
-        ) : null}
+        )}
       </section>
 
       <section className="workers-insights-grid">
