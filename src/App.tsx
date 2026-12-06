@@ -1,4 +1,4 @@
-﻿import ProfilePage from "./Profile";
+import ProfilePage from "./Profile";
 import AccountSettings from "./AccountSettings";
 import DataControl from "./DataControl";
 import PasswordSecurity from "./PasswordSecurity";
@@ -257,7 +257,7 @@ const [productionError, setProductionError] =
           id: `overdue-${order.id}`,
           orderId: order.id,
           title: "Order overdue",
-          message: `${order.id} · ${order.buyer} — deadline passed on ${dateLabel}`,
+          message: `${order.id} Â· ${order.buyer} â€” deadline passed on ${dateLabel}`,
           severity: "critical",
           dateLabel,
         });
@@ -266,7 +266,7 @@ const [productionError, setProductionError] =
           id: `risk-${order.id}`,
           orderId: order.id,
           title: "Order at risk",
-          message: `${order.id} · ${order.buyer} — production needs attention`,
+          message: `${order.id} Â· ${order.buyer} â€” production needs attention`,
           severity: "warning",
           dateLabel,
         });
@@ -275,7 +275,7 @@ const [productionError, setProductionError] =
           id: `deadline-${order.id}`,
           orderId: order.id,
           title: "Upcoming delivery deadline",
-          message: `${order.id} · ${order.buyer} — due ${dateLabel}`,
+          message: `${order.id} Â· ${order.buyer} â€” due ${dateLabel}`,
           severity: "info",
           dateLabel,
         });
@@ -1050,18 +1050,34 @@ const roadmapData = useMemo(() => {
       ? { status: "unavailable" as const, shortages: [] as {
           materialName: string; shortage: number; unit: string;
         }[] }
+      : target <= 0
+        ? { status: "invalid-quantity" as const, shortages: [] as {
+            materialName: string; shortage: number; unit: string;
+          }[] }
       : !matchingBom || matchingBom.items.length === 0
         ? { status: "not-configured" as const, shortages: [] as {
             materialName: string; shortage: number; unit: string;
           }[] }
         : (() => {
-            const shortages = matchingBom.items.flatMap((item) => {
-              const material = dashboardMaterials.find(
-                (entry) => entry.id === item.material_id
-              );
+            const hasInvalidBomQuantity = matchingBom.items.some(
+              (item) =>
+                !Number.isFinite(item.quantity_per_unit) ||
+                item.quantity_per_unit <= 0 ||
+                !Number.isFinite(item.current_stock)
+            );
 
+            if (hasInvalidBomQuantity) {
+              return {
+                status: "invalid-bom" as const,
+                shortages: [] as {
+                  materialName: string; shortage: number; unit: string;
+                }[],
+              };
+            }
+
+            const shortages = matchingBom.items.flatMap((item) => {
               const required = target * item.quantity_per_unit;
-              const available = material?.current_stock ?? 0;
+              const available = item.current_stock;
               const shortage = Math.max(0, required - available);
 
               return shortage > 0
@@ -1103,7 +1119,18 @@ const roadmapData = useMemo(() => {
     };
   });
 
-  const currentStageIndex = stages.findIndex((stage) => !stage.done);
+  const currentStageIndex = materialReadiness.status === "ready"
+    ? stages.findIndex((stage) => !stage.done)
+    : -1;
+
+  const firstIncompleteStageIndex = stages.findIndex((stage) => !stage.done);
+  const contiguousCompletedStages = firstIncompleteStageIndex === -1
+    ? stages.length
+    : firstIncompleteStageIndex;
+
+  const completedRoadmapSteps = materialReadiness.status === "ready"
+    ? 1 + contiguousCompletedStages
+    : 0;
 
   const dueDate = new Date(order.due);
   const today = new Date();
@@ -1127,6 +1154,7 @@ const roadmapData = useMemo(() => {
     materialReadiness,
     stages,
     currentStageIndex,
+    completedRoadmapSteps,
     expectedDate: validDueDate
       ? dueDate.toLocaleDateString("en-US", {
           month: "short",
@@ -1253,9 +1281,9 @@ if (!currentUser) {
       <div className="auth-screen">
         <div className="auth-card">
           <div className="auth-brand">
-            <div className="brand-mark">
-              <Factory size={24} strokeWidth={2.3} />
-            </div>
+            <div className="brand-mark auth-brand-mark">
+  <img src="/orderfit-logo.png" alt="OrderFit logo" />
+</div>
             <div>
               <h1>OrderFit</h1>
               <p>MANUFACTURING OS</p>
@@ -1389,9 +1417,9 @@ if (!currentUser) {
       {sidebarOpen && (
         <aside className="sidebar">
           <div className="brand">
-            <div className="brand-mark">
-              <Factory size={21} strokeWidth={2.3} />
-            </div>
+            <div className="brand-mark sidebar-brand-mark">
+  <img src="/orderfit-logo.png" alt="OrderFit logo" />
+</div>
 
             <div>
               <div className="brand-name">OrderFit</div>
@@ -1812,7 +1840,7 @@ if (!currentUser) {
                   <>
                     <div className="roadmap-heading">
                       <div className="roadmap-title-group">
-                        <h2 className="roadmap-title">Order Completion Roadmap – <select className="roadmap-order-select" aria-label="Select running order" value={selectedRoadmapOrderId || roadmapData.order.id} onChange={(event) => setSelectedRoadmapOrderId(event.target.value)}>{orders.filter((order) => order.status !== "Completed").map((order) => (<option key={order.id} value={order.id}>{order.id}</option>))}</select></h2>
+                        <h2 className="roadmap-title">Order Completion Roadmap â€“ <select className="roadmap-order-select" aria-label="Select running order" value={selectedRoadmapOrderId || roadmapData.order.id} onChange={(event) => setSelectedRoadmapOrderId(event.target.value)}>{orders.filter((order) => order.status !== "Completed").map((order) => (<option key={order.id} value={order.id}>{order.id}</option>))}</select></h2>
                         <span className={`roadmap-status-badge ${roadmapData.order.status === "At Risk" ? "at-risk" : "on-track"}`}>
                           {roadmapData.order.status}
                         </span>
@@ -1834,7 +1862,7 @@ if (!currentUser) {
                     </div>
 
                     <div className="roadmap-track">
-                      <div className="roadmap-connector" style={{ left: "8.333%", width: `${(roadmapData.stages.filter((stage) => stage.done).length + (roadmapData.materialReadiness.status === "ready" ? 1 : 0)) * 16.667}%` }} />
+                      <div className="roadmap-connector" style={{ left: "8.333%", width: `${(Math.max(0, roadmapData.completedRoadmapSteps - 1)) * 16.667}%` }} />
                       {[
                         { name: "Material Ready", kind: "material" },
                         ...roadmapData.stages.map((stage) => ({
@@ -1864,11 +1892,6 @@ if (!currentUser) {
                         return (
                           <div
                             className={`roadmap-step ${stateClass}`}
-                            title={isMaterial && roadmapData.materialReadiness.status === "shortage"
-                              ? roadmapData.materialReadiness.shortages.map((item) =>
-                                  `${item.materialName}: ${Number(item.shortage.toFixed(2))} ${item.unit}`
-                                ).join(" | ")
-                              : undefined}
                             key={step.name}
                           >
                             <div className="roadmap-marker">
@@ -1877,7 +1900,7 @@ if (!currentUser) {
                               ) : isCurrent ? (
                                 <Factory size={17} />
                               ) : step.name === "Shipment" ? (
-                                <span className="roadmap-flag">⚑</span>
+                                <span className="roadmap-flag">âš‘</span>
                               ) : null}
                             </div>
 
@@ -1888,38 +1911,35 @@ if (!currentUser) {
                             </div>
 
                             <div className="roadmap-step-status">
-                              {isDone ? (
-                                <span className="roadmap-done-label">✓ Done</span>
-                              ) : isMaterial ? (
-                                roadmapData.materialReadiness.status === "checking" ? (
-                                  "Checking..."
-                                ) : roadmapData.materialReadiness.status === "unavailable" ? (
-                                  "Unavailable"
-                                ) : roadmapData.materialReadiness.status === "not-configured" ? (
-                                  "Not Configured"
-                                ) : roadmapData.materialReadiness.status === "shortage" ? (
-                                  <>
-                                    <span>Short by</span>
-                                    <strong>
-                                      {roadmapData.materialReadiness.shortages.map((item) =>
-                                        `${item.materialName}: ${Number(item.shortage.toFixed(2))} ${item.unit}`
-                                      ).join(" · ")}
-                                    </strong>
-                                  </>
-                                ) : (
-                                  "Pending"
-                                )
-                              ) : isCurrent ? (
-                                <>
-                                  <span>In Progress</span>
-                                  <strong>({("percentage" in step ? step.percentage : 0)}%)</strong>
-                                </>
-                              ) : step.kind === "untracked" ? (
-                                "Not tracked"
-                              ) : (
-                                "Pending"
-                              )}
-                            </div>
+  {isMaterial ? (
+    roadmapData.materialReadiness.status === "ready" ? (
+      <span className="roadmap-done-label">✓ Ready</span>
+    ) : roadmapData.materialReadiness.status === "shortage" ? (
+      "Shortage"
+    ) : roadmapData.materialReadiness.status === "checking" ? (
+      "Checking..."
+    ) : roadmapData.materialReadiness.status === "invalid-quantity" ? (
+      "Check Order Quantity"
+    ) : roadmapData.materialReadiness.status === "invalid-bom" ? (
+      "Check BOM Quantities"
+    ) : roadmapData.materialReadiness.status === "not-configured" ? (
+      "Not Configured"
+    ) : (
+      "Pending"
+    )
+  ) : isDone ? (
+    <span className="roadmap-done-label">✓ Done</span>
+  ) : isCurrent ? (
+    <>
+      <span>In Progress</span>
+      <strong>({"percentage" in step ? step.percentage : 0}%)</strong>
+    </>
+  ) : step.kind === "untracked" ? (
+    "Not tracked"
+  ) : (
+    "Pending"
+  )}
+</div>
                           </div>
                         );
                       })}
@@ -2149,7 +2169,7 @@ if (!currentUser) {
                   style={{
                     fontSize: "12px",
                     fontWeight: 600,
-                    color: "#705cdd",
+                    color: "#087F5B",
                     fontVariantNumeric: "tabular-nums",
                   }}
                 >
@@ -2256,7 +2276,7 @@ if (!currentUser) {
 
           <div className="deadline-details">
             <strong>{order.buyer}</strong>
-            <span>{order.id} Ã‚Â· {order.product}</span>
+            <span>{order.id} Ãƒâ€šÃ‚Â· {order.product}</span>
             <small>{order.quantity}</small>
           </div>
 
@@ -2289,13 +2309,13 @@ if (!currentUser) {
   )}
 </section>
               <section
-                className="panel dashboard-resource-panel"
+                className="panel factory-health-panel"
                 style={{ marginBottom: "20px" }}
               >
                 <div className="panel-heading">
                   <div>
-                    <h2>Resource overview</h2>
-                    <p>Live workforce, machine and material availability</p>
+                    <h2>Factory Health Overview</h2>
+                    <p>Live operational status across your factory</p>
                   </div>
 
                   <button
@@ -2309,85 +2329,162 @@ if (!currentUser) {
                 </div>
 
                 {dashboardResourceError && (
-                  <p className="deadline-empty">
-                    {dashboardResourceError}
-                  </p>
+                  <p className="deadline-empty">{dashboardResourceError}</p>
                 )}
 
                 {dashboardResourcesLoading ? (
                   <p className="deadline-empty">Loading factory resources...</p>
                 ) : (
-                  <div
-                    className="dashboard-resource-grid"
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
-                      gap: "16px",
-                    }}
-                  >
-                    <div className="dashboard-resource-card">
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <Users size={19} />
-                        <h3>Workforce</h3>
+                  <div className="factory-health-grid">
+
+                    <div className="factory-health-card">
+                      <div className="factory-health-card-heading">
+                        <span className="factory-health-icon workforce">
+                          <Users size={19} />
+                        </span>
+                        <div>
+                          <h3>Workforce</h3>
+                          <span>Employee availability</span>
+                        </div>
                       </div>
-                      <p>
+
+                      <div className="factory-health-main-value">
                         <strong>
                           {dashboardWorkers.filter((worker) => worker.status === "Active").length}
                         </strong>
-                        {" "}Active / {dashboardWorkers.length} Total
-                      </p>
-                      <p>
-                        On Leave: {dashboardWorkers.filter((worker) => worker.status === "On Leave").length}
-                      </p>
-                      <p>
-                        Inactive: {dashboardWorkers.filter((worker) => worker.status === "Inactive").length}
-                      </p>
+                        <span>/ {dashboardWorkers.length} workers</span>
+                      </div>
+
+                      <div className="factory-health-progress">
+                        <span
+                          className="workforce-progress"
+                          style={{
+                            width: `${dashboardWorkers.length === 0 ? 0 : (dashboardWorkers.filter((worker) => worker.status === "Active").length / dashboardWorkers.length) * 100}%`
+                          }}
+                        />
+                      </div>
+
+                      <div className="factory-health-details">
+                        <span>On Leave <strong>{dashboardWorkers.filter((worker) => worker.status === "On Leave").length}</strong></span>
+                        <span>Inactive <strong>{dashboardWorkers.filter((worker) => worker.status === "Inactive").length}</strong></span>
+                      </div>
                     </div>
 
-                    <div className="dashboard-resource-card">
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <Wrench size={19} />
-                        <h3>Machines</h3>
+                    <div className="factory-health-card">
+                      <div className="factory-health-card-heading">
+                        <span className="factory-health-icon machines">
+                          <Wrench size={19} />
+                        </span>
+                        <div>
+                          <h3>Machines</h3>
+                          <span>Machine availability</span>
+                        </div>
                       </div>
-                      <p>
+
+                      <div className="factory-health-main-value">
                         <strong>
                           {dashboardMachines.filter((machine) => machine.status === "Active").length}
                         </strong>
-                        {" "}Active / {dashboardMachines.length} Total
-                      </p>
-                      <p>
-                        Idle: {dashboardMachines.filter((machine) => machine.status === "Idle").length}
-                      </p>
-                      <p>
-                        Maintenance: {dashboardMachines.filter((machine) => machine.status === "Maintenance").length}
-                      </p>
-                      <p>
-                        Inactive: {dashboardMachines.filter((machine) => machine.status === "Inactive").length}
-                      </p>
+                        <span>/ {dashboardMachines.length} machines</span>
+                      </div>
+
+                      <div className="factory-health-progress">
+                        <span
+                          className="machines-progress"
+                          style={{
+                            width: `${dashboardMachines.length === 0 ? 0 : (dashboardMachines.filter((machine) => machine.status === "Active").length / dashboardMachines.length) * 100}%`
+                          }}
+                        />
+                      </div>
+
+                      <div className="factory-health-details">
+                        <span>Idle <strong>{dashboardMachines.filter((machine) => machine.status === "Idle").length}</strong></span>
+                        <span>Maintenance <strong>{dashboardMachines.filter((machine) => machine.status === "Maintenance").length}</strong></span>
+                        <span>Inactive <strong>{dashboardMachines.filter((machine) => machine.status === "Inactive").length}</strong></span>
+                      </div>
                     </div>
 
-                    <div className="dashboard-resource-card">
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <Boxes size={19} />
-                        <h3>Materials</h3>
+                    <div className="factory-health-card">
+                      <div className="factory-health-card-heading">
+                        <span className="factory-health-icon materials">
+                          <Boxes size={19} />
+                        </span>
+                        <div>
+                          <h3>Materials</h3>
+                          <span>Inventory stock health</span>
+                        </div>
                       </div>
-                      <p>
+
+                      <div className="factory-health-main-value">
                         <strong>
                           {dashboardMaterials.filter((material) => material.current_stock > material.minimum_stock).length}
                         </strong>
-                        {" "}In Stock / {dashboardMaterials.length} Total
-                      </p>
-                      <p>
-                        Low Stock: {dashboardMaterials.filter((material) => material.current_stock > 0 && material.current_stock <= material.minimum_stock).length}
-                      </p>
-                      <p>
-                        Out of Stock: {dashboardMaterials.filter((material) => material.current_stock <= 0).length}
-                      </p>
+                        <span>/ {dashboardMaterials.length} healthy items</span>
+                      </div>
+
+                      <div className="factory-health-progress">
+                        <span
+                          className="materials-progress"
+                          style={{
+                            width: `${dashboardMaterials.length === 0 ? 0 : (dashboardMaterials.filter((material) => material.current_stock > material.minimum_stock).length / dashboardMaterials.length) * 100}%`
+                          }}
+                        />
+                      </div>
+
+                      <div className="factory-health-details">
+                        <span>Low Stock <strong>{dashboardMaterials.filter((material) => material.current_stock > 0 && material.current_stock <= material.minimum_stock).length}</strong></span>
+                        <span>Out of Stock <strong>{dashboardMaterials.filter((material) => material.current_stock <= 0).length}</strong></span>
+                      </div>
                     </div>
+
+                    <div className="factory-health-card">
+                      <div className="factory-health-card-heading">
+                        <span className="factory-health-icon production">
+                          <Gauge size={19} />
+                        </span>
+                        <div>
+                          <h3>Production</h3>
+                          <span>Completed production output</span>
+                        </div>
+                      </div>
+
+                      <div className="factory-health-main-value">
+                        <strong>
+                          {productionStageData.reduce((total, item) => total + item.completed, 0).toLocaleString()}
+                        </strong>
+                        <span>pcs completed</span>
+                      </div>
+
+                      <div className="factory-health-stage-list">
+                        {productionStageData.map((item) => {
+                          const totalProduction = productionStageData.reduce(
+                            (total, stage) => total + stage.completed,
+                            0
+                          );
+
+                          return (
+                            <div className="factory-health-stage" key={item.stage}>
+                              <div>
+                                <span>{item.stage}</span>
+                                <strong>{item.completed.toLocaleString()}</strong>
+                              </div>
+                              <div className="factory-health-progress">
+                                <span
+                                  className="production-progress"
+                                  style={{
+                                    width: `${totalProduction === 0 ? 0 : (item.completed / totalProduction) * 100}%`
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                   </div>
                 )}
               </section>
-
 <div className="lower-grid">
                 <section className="panel orders-panel">
                   <div className="panel-heading">
@@ -2441,7 +2538,7 @@ if (!currentUser) {
                         <div className="attention-copy">
                           <strong>Order delivery at risk</strong>
                           <span>
-                            {order.buyer} Ã‚Â· {order.id}
+                            {order.buyer} Ãƒâ€šÃ‚Â· {order.id}
                           </span>
                           <small>{order.due}</small>
                         </div>
@@ -2609,7 +2706,7 @@ if (!currentUser) {
 
           <footer className="footer">
             <span>
-              Â© 2026 OrderFit. Manufacturing operations, made clearer.
+              Ã‚Â© 2026 OrderFit. Manufacturing operations, made clearer.
             </span>
 
             <span>
@@ -2617,7 +2714,7 @@ if (!currentUser) {
               {databaseError
                 ? "Database connection issue"
                 : "Local workspace"}
-              <span className="footer-separator"> Â· </span>
+              <span className="footer-separator"> Ã‚Â· </span>
               SQLite
             </span>
           </footer>
