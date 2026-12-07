@@ -1,4 +1,4 @@
-﻿
+
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -69,7 +69,7 @@ function formatNumber(value: number) {
 }
 
 function formatDate(value: string) {
-  if (!value) return "â€”";
+  if (!value) return "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â";
   const date = new Date(`${value}T00:00:00`);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleDateString("en-GB", {
@@ -370,13 +370,15 @@ export default function Production({ orders }: Props) {
           <h2>Production Control Center</h2>
           <p>Monitor output, track order progress and understand your production pipeline.</p>
         </div>
-        <div className="production-header-actions">
+        <div className="production-header-add">
+          <button className="button button-primary" type="button" onClick={openCreateModal} disabled={orders.length === 0}>
+            <Plus size={16} /> Add
+          </button>
+      </div>
+        <div className="production-header-tools">
           <button className="button button-secondary" type="button" onClick={() => void loadEntries()} disabled={loading}>
             <RefreshCw size={15} className={loading ? "production-spinning" : ""} />
             Refresh
-          </button>
-          <button className="button button-primary" type="button" onClick={openCreateModal} disabled={orders.length === 0}>
-            <Plus size={16} /> Add Production
           </button>
         </div>
       </div>
@@ -509,7 +511,7 @@ export default function Production({ orders }: Props) {
                   const height = day.total > 0 ? Math.max(7, (day.total / maxDailyOutput) * 100) : 3;
                   return (
                     <div className="production-chart-column" key={day.key}>
-                      <span className="production-chart-value">{day.total ? formatNumber(day.total) : "â€”"}</span>
+                      <span className="production-chart-value">{day.total ? formatNumber(day.total) : "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"}</span>
                       <div className="production-chart-bar-area">
                         <div className={day.key === todayLocal() ? "production-chart-bar today" : "production-chart-bar"} style={{ height: `${height}%` }} />
                       </div>
@@ -639,7 +641,7 @@ export default function Production({ orders }: Props) {
                       </div>
                       <div className="production-recent-copy">
                         <strong>{entry.stage} production recorded</strong>
-                        <span>{entry.order_id} Â· {order?.product ?? "Order unavailable"}</span>
+                        <span>{entry.order_id} Ãƒâ€šÃ‚Â· {order?.product ?? "Order unavailable"}</span>
                       </div>
                       <div className="production-recent-amount">
                         <strong>+{formatNumber(entry.completed_quantity)}</strong>
@@ -670,7 +672,7 @@ export default function Production({ orders }: Props) {
               </div>
               <select value={selectedOrder} onChange={(event) => setSelectedOrder(event.target.value)}>
                 <option value="all">All Orders</option>
-                {orders.map((order) => <option value={order.id} key={order.id}>{order.id} â€” {order.product}</option>)}
+                {orders.map((order) => <option value={order.id} key={order.id}>{order.id} ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â {order.product}</option>)}
               </select>
               <select value={selectedStage} onChange={(event) => setSelectedStage(event.target.value)}>
                 <option value="all">All Stages</option>
@@ -698,7 +700,7 @@ export default function Production({ orders }: Props) {
                         <td>{order?.product ?? "Order unavailable"}</td>
                         <td><span className={`production-stage-badge ${STAGE_COLORS[entry.stage as keyof typeof STAGE_COLORS] ?? ""}`}>{entry.stage}</span></td>
                         <td><strong>{formatNumber(entry.completed_quantity)} pcs</strong></td>
-                        <td className="production-notes-cell">{entry.notes || "â€”"}</td>
+                        <td className="production-notes-cell">{entry.notes || "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"}</td>
                         <td>
                           <div className="production-row-actions">
                             <button type="button" className="production-icon-button" title="Edit entry" onClick={() => openEditModal(entry)}><Pencil size={15} /></button>
@@ -730,7 +732,7 @@ export default function Production({ orders }: Props) {
               <label>Order
                 <select required value={form.orderId} onChange={(event) => setForm({ ...form, orderId: event.target.value })}>
                   <option value="">Select order</option>
-                  {orders.map((order) => <option value={order.id} key={order.id}>{order.id} â€” {order.product} ({order.quantity})</option>)}
+                  {orders.map((order) => <option value={order.id} key={order.id}>{order.id} ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â {order.product} ({order.quantity})</option>)}
                 </select>
               </label>
               <label>Production Stage
@@ -773,7 +775,7 @@ export default function Production({ orders }: Props) {
             </div>
             <div className="production-delete-summary">
               <strong>{deleteEntry.order_id}</strong>
-              <span>{deleteEntry.stage} Â· {formatNumber(deleteEntry.completed_quantity)} pcs Â· {formatDate(deleteEntry.production_date)}</span>
+              <span>{deleteEntry.stage} Ãƒâ€šÃ‚Â· {formatNumber(deleteEntry.completed_quantity)} pcs Ãƒâ€šÃ‚Â· {formatDate(deleteEntry.production_date)}</span>
             </div>
             <div className="modal-actions">
               <button className="button button-secondary" type="button" onClick={() => setDeleteEntry(null)} disabled={deleting}>Cancel</button>

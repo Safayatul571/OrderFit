@@ -200,7 +200,7 @@ export default function Suppliers() {
             onClick={openCreateModal}
           >
             <Plus size={16} />
-            Add supplier
+            Add
           </button>
         </div>
       </div>

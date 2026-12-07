@@ -1,0 +1,181 @@
+﻿machine_code,machine_name,machine_type,status,capacity_per_day,purchase_date,maintenance_due,notes
+OFM-0001,Cutting Machine 1,Cutting Machine,Active,541,2020-06-28,2026-12-19,Synthetic testing record
+OFM-0002,Finishing Press 2,Finishing Press,Active,535,2025-05-20,2026-10-30,Synthetic testing record
+OFM-0003,QC Station 3,QC Station,Active,763,2021-02-01,2027-05-22,Synthetic testing record
+OFM-0004,Generator 4,Generator,Active,1121,2023-07-02,2027-01-26,Synthetic testing record
+OFM-0005,Sewing Machine 5,Sewing Machine,Active,679,2021-12-28,2027-04-23,Synthetic testing record
+OFM-0006,Boiler 6,Boiler,Active,751,2020-06-10,2027-01-01,Synthetic testing record
+OFM-0007,QC Station 7,QC Station,Inactive,251,2024-08-15,2027-04-27,Synthetic testing record
+OFM-0008,Boiler 8,Boiler,Active,197,2022-09-02,2027-02-10,Synthetic testing record
+OFM-0009,Finishing Press 9,Finishing Press,Active,439,2025-01-01,2027-01-12,Synthetic testing record
+OFM-0010,Finishing Press 10,Finishing Press,Active,524,2021-03-06,2027-02-23,Synthetic testing record
+OFM-0011,Flatlock 11,Flatlock,Active,560,2024-05-08,2027-01-07,Synthetic testing record
+OFM-0012,Sewing Machine 12,Sewing Machine,Active,909,2022-09-09,2027-04-06,Synthetic testing record
+OFM-0013,Flatlock 13,Flatlock,Active,583,2025-03-21,2027-05-03,Synthetic testing record
+OFM-0014,Generator 14,Generator,Active,688,2024-03-14,2027-02-05,Synthetic testing record
+OFM-0015,Generator 15,Generator,Inactive,1179,2021-05-18,2027-03-18,Synthetic testing record
+OFM-0016,Generator 16,Generator,Active,216,2024-08-19,2026-11-30,Synthetic testing record
+OFM-0017,Flatlock 17,Flatlock,Active,751,2022-08-02,2027-03-21,Synthetic testing record
+OFM-0018,Finishing Press 18,Finishing Press,Active,512,2021-07-23,2026-12-28,Synthetic testing record
+OFM-0019,Overlock 19,Overlock,Active,853,2024-08-30,2027-01-10,Synthetic testing record
+OFM-0020,Cutting Machine 20,Cutting Machine,Active,875,2025-04-06,2027-02-04,Synthetic testing record
+OFM-0021,Generator 21,Generator,Active,454,2021-01-14,2027-01-31,Synthetic testing record
+OFM-0022,QC Station 22,QC Station,Active,184,2021-07-09,2027-01-31,Synthetic testing record
+OFM-0023,Sewing Machine 23,Sewing Machine,Active,811,2025-02-10,2027-04-03,Synthetic testing record
+OFM-0024,Cutting Machine 24,Cutting Machine,Active,814,2021-05-28,2027-05-26,Synthetic testing record
+OFM-0025,Sewing Machine 25,Sewing Machine,Active,276,2023-02-27,2027-01-13,Synthetic testing record
+OFM-0026,Overlock 26,Overlock,Active,792,2020-11-06,2027-04-24,Synthetic testing record
+OFM-0027,QC Station 27,QC Station,Active,349,2025-05-17,2026-12-01,Synthetic testing record
+OFM-0028,Sewing Machine 28,Sewing Machine,Active,929,2021-06-07,2027-04-24,Synthetic testing record
+OFM-0029,Sewing Machine 29,Sewing Machine,Active,919,2025-04-07,2027-03-10,Synthetic testing record
+OFM-0030,Sewing Machine 30,Sewing Machine,Active,895,2025-08-01,2027-04-07,Synthetic testing record
+OFM-0031,Flatlock 31,Flatlock,Active,549,2024-07-26,2026-11-26,Synthetic testing record
+OFM-0032,Sewing Machine 32,Sewing Machine,Maintenance,1115,2024-05-29,2027-03-06,Synthetic testing record
+OFM-0033,Generator 33,Generator,Active,679,2023-02-19,2027-05-02,Synthetic testing record
+OFM-0034,Boiler 34,Boiler,Active,1177,2025-03-21,2027-03-04,Synthetic testing record
+OFM-0035,Boiler 35,Boiler,Active,493,2020-06-15,2026-12-22,Synthetic testing record
+OFM-0036,Finishing Press 36,Finishing Press,Maintenance,684,2020-10-17,2026-12-02,Synthetic testing record
+OFM-0037,Finishing Press 37,Finishing Press,Active,201,2024-07-17,2027-02-09,Synthetic testing record
+OFM-0038,Generator 38,Generator,Maintenance,747,2022-02-09,2027-05-03,Synthetic testing record
+OFM-0039,Boiler 39,Boiler,Maintenance,114,2022-10-15,2027-02-16,Synthetic testing record
+OFM-0040,Boiler 40,Boiler,Maintenance,976,2025-08-09,2026-11-11,Synthetic testing record
+OFM-0041,Sewing Machine 41,Sewing Machine,Active,976,2025-06-01,2027-02-07,Synthetic testing record
+OFM-0042,Boiler 42,Boiler,Active,923,2021-08-06,2027-05-13,Synthetic testing record
+OFM-0043,Generator 43,Generator,Active,1179,2023-04-04,2026-12-18,Synthetic testing record
+OFM-0044,Flatlock 44,Flatlock,Active,277,2021-04-19,2026-11-30,Synthetic testing record
+OFM-0045,Overlock 45,Overlock,Active,1105,2024-10-15,2027-01-13,Synthetic testing record
+OFM-0046,Boiler 46,Boiler,Active,472,2021-04-29,2027-03-26,Synthetic testing record
+OFM-0047,Finishing Press 47,Finishing Press,Maintenance,931,2020-09-26,2027-01-06,Synthetic testing record
+OFM-0048,Cutting Machine 48,Cutting Machine,Active,712,2023-03-21,2027-02-21,Synthetic testing record
+OFM-0049,Cutting Machine 49,Cutting Machine,Active,348,2021-07-22,2026-11-16,Synthetic testing record
+OFM-0050,Sewing Machine 50,Sewing Machine,Active,1008,2023-09-03,2027-05-26,Synthetic testing record
+OFM-0051,Cutting Machine 51,Cutting Machine,Active,1122,2025-04-16,2027-04-10,Synthetic testing record
+OFM-0052,Sewing Machine 52,Sewing Machine,Active,666,2024-05-04,2027-04-03,Synthetic testing record
+OFM-0053,Generator 53,Generator,Active,657,2023-05-14,2027-01-29,Synthetic testing record
+OFM-0054,Finishing Press 54,Finishing Press,Active,198,2022-12-07,2027-03-04,Synthetic testing record
+OFM-0055,Sewing Machine 55,Sewing Machine,Active,1139,2021-10-04,2027-05-02,Synthetic testing record
+OFM-0056,QC Station 56,QC Station,Maintenance,1188,2022-03-01,2027-01-25,Synthetic testing record
+OFM-0057,QC Station 57,QC Station,Active,977,2023-07-18,2027-01-10,Synthetic testing record
+OFM-0058,Overlock 58,Overlock,Active,872,2021-05-27,2027-01-05,Synthetic testing record
+OFM-0059,Overlock 59,Overlock,Active,940,2020-12-01,2027-04-26,Synthetic testing record
+OFM-0060,Cutting Machine 60,Cutting Machine,Active,607,2025-02-22,2026-12-08,Synthetic testing record
+OFM-0061,Cutting Machine 61,Cutting Machine,Maintenance,192,2020-09-16,2026-12-21,Synthetic testing record
+OFM-0062,Overlock 62,Overlock,Active,456,2023-08-31,2027-02-14,Synthetic testing record
+OFM-0063,Flatlock 63,Flatlock,Active,365,2025-01-27,2027-02-23,Synthetic testing record
+OFM-0064,Boiler 64,Boiler,Active,419,2023-02-02,2027-02-06,Synthetic testing record
+OFM-0065,Generator 65,Generator,Active,510,2021-07-25,2026-11-20,Synthetic testing record
+OFM-0066,Boiler 66,Boiler,Active,829,2021-10-31,2026-12-27,Synthetic testing record
+OFM-0067,Boiler 67,Boiler,Active,520,2024-09-16,2027-04-14,Synthetic testing record
+OFM-0068,Overlock 68,Overlock,Active,109,2024-05-02,2027-01-27,Synthetic testing record
+OFM-0069,Overlock 69,Overlock,Active,1056,2023-01-08,2027-05-04,Synthetic testing record
+OFM-0070,Boiler 70,Boiler,Active,808,2022-05-15,2026-12-06,Synthetic testing record
+OFM-0071,Boiler 71,Boiler,Active,406,2024-09-22,2027-04-23,Synthetic testing record
+OFM-0072,Overlock 72,Overlock,Active,378,2024-03-18,2027-03-29,Synthetic testing record
+OFM-0073,Generator 73,Generator,Active,119,2023-03-10,2026-11-30,Synthetic testing record
+OFM-0074,Boiler 74,Boiler,Active,659,2022-06-02,2027-05-07,Synthetic testing record
+OFM-0075,QC Station 75,QC Station,Active,1054,2022-03-30,2027-03-14,Synthetic testing record
+OFM-0076,Overlock 76,Overlock,Active,421,2022-03-07,2027-02-06,Synthetic testing record
+OFM-0077,Generator 77,Generator,Active,983,2023-08-18,2027-03-30,Synthetic testing record
+OFM-0078,Finishing Press 78,Finishing Press,Active,1169,2025-07-29,2026-12-29,Synthetic testing record
+OFM-0079,Cutting Machine 79,Cutting Machine,Inactive,398,2021-05-15,2027-04-29,Synthetic testing record
+OFM-0080,Sewing Machine 80,Sewing Machine,Active,193,2021-03-23,2027-05-24,Synthetic testing record
+OFM-0081,Boiler 81,Boiler,Active,750,2021-02-18,2027-05-25,Synthetic testing record
+OFM-0082,Cutting Machine 82,Cutting Machine,Active,775,2024-03-16,2027-02-22,Synthetic testing record
+OFM-0083,Cutting Machine 83,Cutting Machine,Active,864,2020-11-11,2027-01-31,Synthetic testing record
+OFM-0084,Flatlock 84,Flatlock,Active,268,2020-07-11,2027-02-05,Synthetic testing record
+OFM-0085,Finishing Press 85,Finishing Press,Active,755,2025-08-11,2027-01-13,Synthetic testing record
+OFM-0086,Flatlock 86,Flatlock,Maintenance,129,2022-05-04,2026-12-07,Synthetic testing record
+OFM-0087,Generator 87,Generator,Active,1088,2023-09-17,2026-11-01,Synthetic testing record
+OFM-0088,Cutting Machine 88,Cutting Machine,Active,295,2021-12-15,2027-04-27,Synthetic testing record
+OFM-0089,Generator 89,Generator,Active,1012,2021-12-14,2026-12-29,Synthetic testing record
+OFM-0090,QC Station 90,QC Station,Active,203,2024-01-12,2027-04-24,Synthetic testing record
+OFM-0091,Flatlock 91,Flatlock,Active,829,2024-11-11,2027-03-23,Synthetic testing record
+OFM-0092,Overlock 92,Overlock,Inactive,779,2023-08-03,2026-11-12,Synthetic testing record
+OFM-0093,Cutting Machine 93,Cutting Machine,Inactive,1142,2024-09-14,2027-02-11,Synthetic testing record
+OFM-0094,Flatlock 94,Flatlock,Active,194,2022-03-02,2027-03-06,Synthetic testing record
+OFM-0095,Finishing Press 95,Finishing Press,Active,634,2022-05-22,2027-01-12,Synthetic testing record
+OFM-0096,Cutting Machine 96,Cutting Machine,Active,797,2021-01-20,2027-05-02,Synthetic testing record
+OFM-0097,Boiler 97,Boiler,Active,211,2022-02-27,2027-02-24,Synthetic testing record
+OFM-0098,Boiler 98,Boiler,Active,483,2024-01-26,2027-03-01,Synthetic testing record
+OFM-0099,Sewing Machine 99,Sewing Machine,Active,693,2024-05-27,2027-01-13,Synthetic testing record
+OFM-0100,Boiler 100,Boiler,Active,647,2023-11-16,2027-01-10,Synthetic testing record
+OFM-0101,Sewing Machine 101,Sewing Machine,Active,881,2020-12-15,2027-04-02,Synthetic testing record
+OFM-0102,Finishing Press 102,Finishing Press,Active,958,2022-01-31,2027-02-05,Synthetic testing record
+OFM-0103,Finishing Press 103,Finishing Press,Inactive,161,2021-12-20,2027-02-28,Synthetic testing record
+OFM-0104,QC Station 104,QC Station,Active,606,2023-08-04,2026-12-12,Synthetic testing record
+OFM-0105,Finishing Press 105,Finishing Press,Active,803,2024-02-17,2027-01-13,Synthetic testing record
+OFM-0106,Finishing Press 106,Finishing Press,Active,190,2022-04-08,2027-05-08,Synthetic testing record
+OFM-0107,Flatlock 107,Flatlock,Active,589,2021-06-30,2026-11-26,Synthetic testing record
+OFM-0108,Sewing Machine 108,Sewing Machine,Active,942,2025-05-27,2027-04-04,Synthetic testing record
+OFM-0109,QC Station 109,QC Station,Active,893,2022-07-01,2027-04-10,Synthetic testing record
+OFM-0110,Overlock 110,Overlock,Active,1120,2023-10-27,2027-04-06,Synthetic testing record
+OFM-0111,Boiler 111,Boiler,Active,781,2024-01-06,2027-02-07,Synthetic testing record
+OFM-0112,Sewing Machine 112,Sewing Machine,Active,509,2022-10-28,2027-04-26,Synthetic testing record
+OFM-0113,Sewing Machine 113,Sewing Machine,Active,169,2021-11-08,2027-05-02,Synthetic testing record
+OFM-0114,Sewing Machine 114,Sewing Machine,Active,808,2022-10-22,2027-01-21,Synthetic testing record
+OFM-0115,Generator 115,Generator,Active,390,2024-10-18,2027-04-01,Synthetic testing record
+OFM-0116,Boiler 116,Boiler,Active,197,2021-06-12,2027-03-30,Synthetic testing record
+OFM-0117,Sewing Machine 117,Sewing Machine,Active,387,2023-01-19,2027-02-25,Synthetic testing record
+OFM-0118,Cutting Machine 118,Cutting Machine,Active,320,2023-09-03,2027-04-17,Synthetic testing record
+OFM-0119,Sewing Machine 119,Sewing Machine,Active,535,2022-07-11,2027-01-17,Synthetic testing record
+OFM-0120,Cutting Machine 120,Cutting Machine,Active,998,2023-09-25,2027-01-13,Synthetic testing record
+OFM-0121,Cutting Machine 121,Cutting Machine,Active,1136,2025-07-31,2027-04-24,Synthetic testing record
+OFM-0122,Boiler 122,Boiler,Maintenance,707,2025-02-07,2027-05-10,Synthetic testing record
+OFM-0123,Flatlock 123,Flatlock,Active,561,2021-01-24,2027-05-15,Synthetic testing record
+OFM-0124,Generator 124,Generator,Active,499,2021-07-05,2026-12-21,Synthetic testing record
+OFM-0125,Sewing Machine 125,Sewing Machine,Active,909,2021-09-25,2026-11-22,Synthetic testing record
+OFM-0126,Finishing Press 126,Finishing Press,Active,600,2021-08-16,2027-05-02,Synthetic testing record
+OFM-0127,Sewing Machine 127,Sewing Machine,Active,530,2020-07-16,2027-03-11,Synthetic testing record
+OFM-0128,Sewing Machine 128,Sewing Machine,Active,733,2021-02-22,2027-03-10,Synthetic testing record
+OFM-0129,Sewing Machine 129,Sewing Machine,Active,792,2022-01-08,2027-05-26,Synthetic testing record
+OFM-0130,Boiler 130,Boiler,Active,1066,2025-04-13,2027-04-26,Synthetic testing record
+OFM-0131,Overlock 131,Overlock,Active,762,2024-12-08,2027-02-02,Synthetic testing record
+OFM-0132,Sewing Machine 132,Sewing Machine,Active,1088,2020-07-16,2027-05-20,Synthetic testing record
+OFM-0133,Flatlock 133,Flatlock,Active,631,2022-07-02,2027-04-18,Synthetic testing record
+OFM-0134,Cutting Machine 134,Cutting Machine,Active,356,2024-08-05,2026-11-24,Synthetic testing record
+OFM-0135,Flatlock 135,Flatlock,Active,1033,2023-06-18,2027-03-28,Synthetic testing record
+OFM-0136,Finishing Press 136,Finishing Press,Active,567,2025-03-11,2026-12-12,Synthetic testing record
+OFM-0137,Cutting Machine 137,Cutting Machine,Active,679,2023-03-25,2027-03-07,Synthetic testing record
+OFM-0138,Generator 138,Generator,Active,850,2022-01-17,2026-12-01,Synthetic testing record
+OFM-0139,Overlock 139,Overlock,Active,418,2025-07-30,2026-10-31,Synthetic testing record
+OFM-0140,Overlock 140,Overlock,Active,108,2021-10-13,2026-11-13,Synthetic testing record
+OFM-0141,Cutting Machine 141,Cutting Machine,Active,501,2023-12-29,2026-12-24,Synthetic testing record
+OFM-0142,Generator 142,Generator,Active,813,2024-12-13,2027-02-14,Synthetic testing record
+OFM-0143,Boiler 143,Boiler,Active,1150,2023-01-05,2026-10-31,Synthetic testing record
+OFM-0144,Generator 144,Generator,Active,1039,2025-02-04,2026-11-03,Synthetic testing record
+OFM-0145,QC Station 145,QC Station,Maintenance,294,2022-06-17,2027-02-01,Synthetic testing record
+OFM-0146,QC Station 146,QC Station,Active,1128,2022-08-19,2027-05-05,Synthetic testing record
+OFM-0147,Cutting Machine 147,Cutting Machine,Active,855,2024-08-30,2026-12-08,Synthetic testing record
+OFM-0148,Flatlock 148,Flatlock,Active,701,2024-03-17,2027-02-13,Synthetic testing record
+OFM-0149,Overlock 149,Overlock,Active,745,2022-05-19,2026-10-31,Synthetic testing record
+OFM-0150,QC Station 150,QC Station,Active,114,2022-03-02,2027-04-10,Synthetic testing record
+OFM-0151,Boiler 151,Boiler,Active,478,2023-12-09,2026-12-27,Synthetic testing record
+OFM-0152,Overlock 152,Overlock,Active,948,2025-04-05,2026-11-29,Synthetic testing record
+OFM-0153,Sewing Machine 153,Sewing Machine,Inactive,630,2021-03-18,2027-04-01,Synthetic testing record
+OFM-0154,Flatlock 154,Flatlock,Active,1134,2025-07-06,2026-11-20,Synthetic testing record
+OFM-0155,Overlock 155,Overlock,Active,409,2021-02-20,2027-02-13,Synthetic testing record
+OFM-0156,QC Station 156,QC Station,Inactive,1197,2020-07-14,2027-04-27,Synthetic testing record
+OFM-0157,Generator 157,Generator,Active,136,2024-10-10,2026-11-14,Synthetic testing record
+OFM-0158,Cutting Machine 158,Cutting Machine,Active,893,2023-04-02,2026-12-06,Synthetic testing record
+OFM-0159,Cutting Machine 159,Cutting Machine,Active,785,2022-09-08,2027-05-17,Synthetic testing record
+OFM-0160,Boiler 160,Boiler,Active,260,2020-06-16,2027-02-26,Synthetic testing record
+OFM-0161,Generator 161,Generator,Active,945,2024-01-15,2027-03-30,Synthetic testing record
+OFM-0162,Generator 162,Generator,Active,1152,2023-04-26,2027-01-29,Synthetic testing record
+OFM-0163,Boiler 163,Boiler,Active,106,2021-09-11,2027-04-03,Synthetic testing record
+OFM-0164,Overlock 164,Overlock,Active,225,2020-09-29,2026-12-12,Synthetic testing record
+OFM-0165,Cutting Machine 165,Cutting Machine,Active,967,2022-11-11,2026-11-01,Synthetic testing record
+OFM-0166,Flatlock 166,Flatlock,Active,443,2025-08-06,2027-02-19,Synthetic testing record
+OFM-0167,Boiler 167,Boiler,Active,143,2024-08-15,2027-03-03,Synthetic testing record
+OFM-0168,Flatlock 168,Flatlock,Active,481,2022-06-04,2027-02-21,Synthetic testing record
+OFM-0169,Overlock 169,Overlock,Active,308,2020-06-08,2027-05-08,Synthetic testing record
+OFM-0170,Sewing Machine 170,Sewing Machine,Active,1144,2024-10-20,2027-05-02,Synthetic testing record
+OFM-0171,Flatlock 171,Flatlock,Active,667,2022-06-11,2027-03-13,Synthetic testing record
+OFM-0172,Sewing Machine 172,Sewing Machine,Active,794,2023-11-17,2026-11-05,Synthetic testing record
+OFM-0173,Overlock 173,Overlock,Active,926,2022-01-20,2026-11-28,Synthetic testing record
+OFM-0174,Sewing Machine 174,Sewing Machine,Maintenance,451,2022-01-05,2026-11-17,Synthetic testing record
+OFM-0175,Generator 175,Generator,Maintenance,1152,2025-05-04,2027-04-09,Synthetic testing record
+OFM-0176,Sewing Machine 176,Sewing Machine,Active,1081,2023-12-08,2027-03-08,Synthetic testing record
+OFM-0177,Boiler 177,Boiler,Active,649,2022-09-05,2026-12-04,Synthetic testing record
+OFM-0178,Boiler 178,Boiler,Active,811,2021-02-02,2027-01-03,Synthetic testing record
+OFM-0179,Overlock 179,Overlock,Active,860,2024-08-02,2026-11-15,Synthetic testing record
+OFM-0180,Cutting Machine 180,Cutting Machine,Active,1100,2024-05-29,2027-02-21,Synthetic testing record

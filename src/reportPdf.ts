@@ -1,4 +1,4 @@
-﻿import { jsPDF } from "jspdf";
+import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { FactoryHealthReport } from "./Reports";
 
@@ -31,8 +31,8 @@ type PdfDocument = jsPDF & {
 const colors = {
   ink: [35, 39, 55] as [number, number, number],
   muted: [110, 116, 133] as [number, number, number],
-  purple: [104, 83, 190] as [number, number, number],
-  light: [244, 242, 250] as [number, number, number],
+  primary: [7, 83, 148] as [number, number, number],
+  light: [234, 242, 249] as [number, number, number],
   border: [225, 226, 233] as [number, number, number],
 };
 
@@ -70,11 +70,11 @@ function addTable(
     },
     headStyles: {
       fillColor: colors.light,
-      textColor: colors.purple,
+      textColor: colors.primary,
       fontStyle: "bold",
     },
     alternateRowStyles: {
-      fillColor: [250, 249, 252],
+      fillColor: [247, 248, 250],
     },
   });
 
@@ -117,7 +117,7 @@ export function generateFactoryHealthPdf(report: FactoryHealthReport): Uint8Arra
   ];
 
   // Report header
-  doc.setFillColor(...colors.purple);
+  doc.setFillColor(...colors.primary);
   doc.rect(0, 0, pageWidth, 9, "F");
 
   doc.setFont("helvetica", "bold");
@@ -126,7 +126,7 @@ export function generateFactoryHealthPdf(report: FactoryHealthReport): Uint8Arra
   doc.text("OrderFit", 40, 48);
 
   doc.setFontSize(10);
-  doc.setTextColor(...colors.purple);
+  doc.setTextColor(...colors.primary);
   doc.text("FACTORY HEALTH REPORT", 40, 68);
 
   doc.setFont("helvetica", "normal");

@@ -179,6 +179,7 @@ export default function Planning({ orders }: Props) {
   const [materials, setMaterials] = useState<PlanningMaterial[]>([]);
   const [productBoms, setProductBoms] = useState<ProductBom[]>([]);
   const [bomLoading, setBomLoading] = useState(true);
+  const [showAddMenu, setShowAddMenu] = useState(false);
   const [bomError, setBomError] = useState("");
   const [showBomModal, setShowBomModal] = useState(false);
   const [editingBom, setEditingBom] = useState<ProductBom | null>(null);
@@ -837,7 +838,46 @@ export default function Planning({ orders }: Props) {
           <p>Plan stage-wise production targets and track actual output.</p>
         </div>
 
-        <div className="production-header-actions">
+        <div className="production-header-add">
+          <div className="planning-add-menu-wrap">
+            <button
+              className="button button-primary"
+              type="button"
+              onClick={() => setShowAddMenu((current) => !current)}
+              aria-expanded={showAddMenu}
+            >
+              <Plus size={15} />
+              Add
+            </button>
+
+            {showAddMenu && (
+              <div className="planning-add-menu">
+                <button
+                  type="button"
+                  disabled={orders.length === 0}
+                  onClick={() => {
+                    setShowAddMenu(false);
+                    openCreate();
+                  }}
+                >
+                  Production Schedule
+                </button>
+                <button
+                  type="button"
+                  disabled={materials.length === 0}
+                  onClick={() => {
+                    setShowAddMenu(false);
+                    openBomCreate();
+                  }}
+                >
+                  Product BOM
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+        <div className="production-header-tools">
           <button
             className="button button-secondary"
             onClick={() => void loadSchedules(true)}
@@ -846,16 +886,7 @@ export default function Planning({ orders }: Props) {
             <RefreshCw size={14} className={refreshing ? "production-spinning" : ""} />
             Refresh
           </button>
-          <button
-            className="button button-primary"
-            onClick={openCreate}
-            disabled={orders.length === 0}
-          >
-            <Plus size={15} />
-            Add Schedule
-          </button>
         </div>
-      </div>
 
       {error && !showModal && (
         <div className="planning-error">
@@ -944,14 +975,7 @@ export default function Planning({ orders }: Props) {
               <Upload size={15} />
               Import BOM
             </button>
-            <button
-              className="button button-primary"
-              onClick={openBomCreate}
-              disabled={materials.length === 0}
-            >
-              <Plus size={15} />
-              Add Product BOM
-            </button>
+
           </div>
         </div>
 
@@ -1123,7 +1147,7 @@ export default function Planning({ orders }: Props) {
                       <td>
                         <div className="planning-order-cell">
                           <strong>{item.product}</strong>
-                          <span>{item.order_id} Â· {item.buyer}</span>
+                          <span>{item.order_id} Ã‚Â· {item.buyer}</span>
                         </div>
                       </td>
                       <td>
@@ -1224,7 +1248,7 @@ export default function Planning({ orders }: Props) {
                                     )
                                     .map((worker) => (
                                       <option key={worker.id} value={worker.id}>
-                                        {worker.employee_code} â€” {worker.name} ({worker.designation})
+                                        {worker.employee_code} Ã¢â‚¬â€ {worker.name} ({worker.designation})
                                       </option>
                                     ))}
                                 </select>
@@ -1245,7 +1269,7 @@ export default function Planning({ orders }: Props) {
                                     <div className="planning-allocation-item" key={worker.worker_id}>
                                       <div>
                                         <strong>{worker.worker_name}</strong>
-                                        <span>{worker.employee_code} Â· {worker.designation} Â· {worker.department}</span>
+                                        <span>{worker.employee_code} Ã‚Â· {worker.designation} Ã‚Â· {worker.department}</span>
                                       </div>
                                       <button
                                         className="production-icon-button danger"
@@ -1292,7 +1316,7 @@ export default function Planning({ orders }: Props) {
                                     )
                                     .map((machine) => (
                                       <option key={machine.id} value={machine.id}>
-                                        {machine.machine_code} â€” {machine.name} ({machine.machine_type})
+                                        {machine.machine_code} Ã¢â‚¬â€ {machine.name} ({machine.machine_type})
                                       </option>
                                     ))}
                                 </select>
@@ -1314,10 +1338,10 @@ export default function Planning({ orders }: Props) {
                                       <div>
                                         <strong>{machine.machine_name}</strong>
                                         <span>
-                                          {machine.machine_code} Â· {machine.machine_type} Â· {machine.department}
+                                          {machine.machine_code} Ã‚Â· {machine.machine_type} Ã‚Â· {machine.department}
                                         </span>
                                         <span>
-                                          Capacity: {formatNumber(machine.capacity_per_hour)} {machine.capacity_unit}/hour Â· {machine.status}
+                                          Capacity: {formatNumber(machine.capacity_per_hour)} {machine.capacity_unit}/hour Ã‚Â· {machine.status}
                                         </span>
                                       </div>
                                       <button
@@ -1384,7 +1408,7 @@ export default function Planning({ orders }: Props) {
                 >
                   {orders.map((order) => (
                     <option key={order.id} value={order.id}>
-                      {order.id} â€” {order.product} ({order.buyer})
+                      {order.id} Ã¢â‚¬â€ {order.product} ({order.buyer})
                     </option>
                   ))}
                 </select>
@@ -1560,7 +1584,7 @@ export default function Planning({ orders }: Props) {
                         <option value="">Select material</option>
                         {materials.map((material) => (
                           <option key={material.id} value={material.id}>
-                            {material.sku} — {material.name}
+                            {material.sku} â€” {material.name}
                           </option>
                         ))}
                       </select>
@@ -1689,11 +1713,11 @@ export default function Planning({ orders }: Props) {
                       <strong>{group.productName}</strong>
                       <span>
                         {group.items.length} material(s)
-                        {group.existingBom ? " · Existing BOM will be overwritten" : " · New BOM"}
+                        {group.existingBom ? " Â· Existing BOM will be overwritten" : " Â· New BOM"}
                       </span>
                       {group.items.map((item) => (
                         <span key={item.materialId}>
-                          {item.sku} · {item.materialName} · {item.quantityPerUnit} / pc
+                          {item.sku} Â· {item.materialName} Â· {item.quantityPerUnit} / pc
                         </span>
                       ))}
                     </div>
@@ -1823,8 +1847,8 @@ export default function Planning({ orders }: Props) {
               </button>
             </div>
             <div className="planning-delete-summary">
-              <strong>{deleteTarget.product} Â· {deleteTarget.stage}</strong>
-              <span>{deleteTarget.order_id} Â· {deleteTarget.start_date} to {deleteTarget.target_date}</span>
+              <strong>{deleteTarget.product} Ã‚Â· {deleteTarget.stage}</strong>
+              <span>{deleteTarget.order_id} Ã‚Â· {deleteTarget.start_date} to {deleteTarget.target_date}</span>
             </div>
             <div className="modal-actions">
               <button

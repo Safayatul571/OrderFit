@@ -1,0 +1,19 @@
+{
+  "generated_for": "OrderFit synthetic testing",
+  "date_range": {
+    "historical_start": "2025-11-29",
+    "today": "2026-11-29",
+    "future_end": "2027-05-31"
+  },
+  "counts": {
+    "Workers": 2000,
+    "Machines": 180,
+    "Buyers": 20,
+    "Materials": 20,
+    "Orders": 410,
+    "Production_Entries": 6000,
+    "Inventory_Transactions": 2500,
+    "Production_Schedules": 200
+  },
+  "note": "All data is synthetic; test-domain emails use example.test."
+}

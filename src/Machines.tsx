@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Plus, Search, Pencil, Trash2, Wrench, RefreshCw, X,
@@ -351,7 +351,7 @@ export default function Machines() {
             <RefreshCw size={15} /> Refresh
           </button>
           <button className="button button-primary" onClick={openCreateModal}>
-            <Plus size={16} /> Add machine
+            <Plus size={16} /> Add
           </button>
         </div>
       </div>

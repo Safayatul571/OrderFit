@@ -1,0 +1,411 @@
+﻿order_id,buyer_id,product,quantity,order_date,due_date,status,progress,unit_price,notes
+OFT-00001,BUY-0007,Dress,11243,2026-02-23,2026-06-29,Completed,20,13.51,Synthetic testing record
+OFT-00002,BUY-0004,Leggings,14759,2026-11-02,2027-02-01,On Track,55,10.39,Synthetic testing record
+OFT-00003,BUY-0017,Jacket,6976,2026-05-31,2026-07-27,Completed,8,10.49,Synthetic testing record
+OFT-00004,BUY-0005,Jacket,7442,2026-08-24,2026-10-05,On Track,0,5.18,Synthetic testing record
+OFT-00005,BUY-0009,Dress,15115,2025-12-08,2026-04-25,On Track,24,4.72,Synthetic testing record
+OFT-00006,BUY-0007,Hoodie,23083,2026-04-13,2026-08-13,At Risk,89,7.91,Synthetic testing record
+OFT-00007,BUY-0006,Jacket,12729,2025-12-04,2026-02-14,At Risk,50,5.2,Synthetic testing record
+OFT-00008,BUY-0013,Hoodie,14195,2026-05-13,2026-08-17,Completed,40,15.24,Synthetic testing record
+OFT-00009,BUY-0015,Shorts,21422,2026-09-21,2026-11-07,At Risk,43,9.01,Synthetic testing record
+OFT-00010,BUY-0012,T-Shirt,8763,2026-08-20,2026-09-23,At Risk,26,6.96,Synthetic testing record
+OFT-00011,BUY-0001,Leggings,9041,2026-09-20,2026-10-24,At Risk,24,12.18,Synthetic testing record
+OFT-00012,BUY-0010,T-Shirt,23394,2026-10-17,2026-11-29,On Track,22,3.45,Synthetic testing record
+OFT-00013,BUY-0011,Dress,14537,2026-01-05,2026-04-30,At Risk,29,9.23,Synthetic testing record
+OFT-00014,BUY-0004,Hoodie,21746,2026-06-12,2026-08-10,Completed,4,14.42,Synthetic testing record
+OFT-00015,BUY-0020,T-Shirt,23386,2026-05-22,2026-08-20,At Risk,3,11.94,Synthetic testing record
+OFT-00016,BUY-0012,Shirt,21689,2026-07-12,2026-10-09,Completed,55,13.18,Synthetic testing record
+OFT-00017,BUY-0007,Leggings,5236,2026-09-05,2027-01-27,At Risk,90,14.07,Synthetic testing record
+OFT-00018,BUY-0017,Shorts,4780,2026-04-17,2026-06-22,On Track,15,10.62,Synthetic testing record
+OFT-00019,BUY-0007,Polo Shirt,22637,2026-08-21,2026-09-23,On Track,65,11.4,Synthetic testing record
+OFT-00020,BUY-0015,Leggings,2955,2026-05-15,2026-07-09,At Risk,99,17.59,Synthetic testing record
+OFT-00021,BUY-0004,Shirt,4751,2026-09-14,2026-11-27,At Risk,81,8.37,Synthetic testing record
+OFT-00022,BUY-0008,Sweatshirt,1985,2026-10-08,2027-01-11,On Track,58,5.24,Synthetic testing record
+OFT-00023,BUY-0012,Hoodie,2634,2026-06-05,2026-09-24,At Risk,30,16.63,Synthetic testing record
+OFT-00024,BUY-0014,Sweatshirt,22032,2026-07-18,2026-11-20,At Risk,55,9.88,Synthetic testing record
+OFT-00025,BUY-0003,Sweatshirt,22354,2026-05-01,2026-08-18,Completed,42,3.0,Synthetic testing record
+OFT-00026,BUY-0013,Leggings,20227,2026-07-12,2026-08-16,At Risk,48,14.28,Synthetic testing record
+OFT-00027,BUY-0010,Hoodie,661,2026-04-22,2026-07-24,At Risk,37,17.05,Synthetic testing record
+OFT-00028,BUY-0012,Jacket,1596,2026-02-08,2026-04-12,On Track,82,3.52,Synthetic testing record
+OFT-00029,BUY-0009,Jacket,13310,2026-08-25,2027-01-15,On Track,6,6.22,Synthetic testing record
+OFT-00030,BUY-0010,Shorts,2163,2026-02-14,2026-05-13,Completed,58,9.08,Synthetic testing record
+OFT-00031,BUY-0002,T-Shirt,22629,2026-04-25,2026-06-27,On Track,31,15.69,Synthetic testing record
+OFT-00032,BUY-0010,Leggings,24139,2026-01-02,2026-03-23,Completed,79,13.88,Synthetic testing record
+OFT-00033,BUY-0020,Shirt,911,2026-02-18,2026-05-20,On Track,9,15.03,Synthetic testing record
+OFT-00034,BUY-0015,Polo Shirt,23960,2026-10-14,2027-01-12,Completed,49,16.6,Synthetic testing record
+OFT-00035,BUY-0010,Leggings,22129,2026-11-26,2027-03-17,Completed,88,13.92,Synthetic testing record
+OFT-00036,BUY-0016,Polo Shirt,20714,2026-09-22,2027-01-07,On Track,74,5.77,Synthetic testing record
+OFT-00037,BUY-0008,Polo Shirt,19568,2026-06-09,2026-08-30,At Risk,89,7.59,Synthetic testing record
+OFT-00038,BUY-0011,Leggings,21324,2026-01-03,2026-04-08,Completed,36,17.44,Synthetic testing record
+OFT-00039,BUY-0019,Sweatshirt,21643,2026-09-12,2026-12-16,Completed,57,8.53,Synthetic testing record
+OFT-00040,BUY-0004,Hoodie,5562,2026-05-22,2026-07-12,At Risk,20,12.62,Synthetic testing record
+OFT-00041,BUY-0014,Shorts,15389,2026-10-18,2027-03-12,On Track,76,11.66,Synthetic testing record
+OFT-00042,BUY-0010,Polo Shirt,12074,2026-06-23,2026-09-07,At Risk,88,4.32,Synthetic testing record
+OFT-00043,BUY-0017,Hoodie,1523,2026-01-11,2026-05-21,At Risk,63,14.96,Synthetic testing record
+OFT-00044,BUY-0011,Jeans,24029,2026-02-18,2026-06-06,On Track,38,8.22,Synthetic testing record
+OFT-00045,BUY-0006,Shirt,24019,2026-02-21,2026-05-06,Completed,22,17.86,Synthetic testing record
+OFT-00046,BUY-0013,Leggings,22448,2026-05-21,2026-08-17,On Track,27,10.8,Synthetic testing record
+OFT-00047,BUY-0006,Hoodie,22918,2026-10-30,2027-02-14,On Track,70,16.84,Synthetic testing record
+OFT-00048,BUY-0019,Shorts,9394,2026-04-25,2026-07-09,At Risk,91,7.08,Synthetic testing record
+OFT-00049,BUY-0013,Sweatshirt,15192,2026-09-16,2027-01-14,On Track,84,14.12,Synthetic testing record
+OFT-00050,BUY-0004,Leggings,7219,2025-12-02,2026-01-14,At Risk,99,11.78,Synthetic testing record
+OFT-00051,BUY-0012,Sweatshirt,4145,2025-12-19,2026-02-07,On Track,10,4.8,Synthetic testing record
+OFT-00052,BUY-0006,T-Shirt,13344,2026-08-06,2026-11-02,Completed,82,3.79,Synthetic testing record
+OFT-00053,BUY-0011,T-Shirt,550,2026-04-16,2026-05-30,Completed,2,4.8,Synthetic testing record
+OFT-00054,BUY-0018,Hoodie,16956,2026-01-17,2026-06-16,Completed,35,10.33,Synthetic testing record
+OFT-00055,BUY-0014,Shorts,8378,2026-02-09,2026-05-15,On Track,90,9.49,Synthetic testing record
+OFT-00056,BUY-0007,Shorts,8984,2026-03-21,2026-04-27,On Track,98,6.22,Synthetic testing record
+OFT-00057,BUY-0017,Shirt,8718,2026-05-18,2026-10-05,On Track,96,17.88,Synthetic testing record
+OFT-00058,BUY-0019,Jacket,5792,2026-10-29,2027-01-06,On Track,60,10.34,Synthetic testing record
+OFT-00059,BUY-0003,Polo Shirt,2865,2026-11-21,2027-02-14,On Track,15,10.18,Synthetic testing record
+OFT-00060,BUY-0015,T-Shirt,24048,2026-07-11,2026-11-07,At Risk,3,13.97,Synthetic testing record
+OFT-00061,BUY-0017,Jacket,22707,2026-05-06,2026-07-19,On Track,99,13.35,Synthetic testing record
+OFT-00062,BUY-0017,Jeans,11168,2026-11-08,2027-03-16,At Risk,86,3.2,Synthetic testing record
+OFT-00063,BUY-0009,Shorts,12352,2026-04-06,2026-06-23,Completed,46,4.02,Synthetic testing record
+OFT-00064,BUY-0020,Dress,14979,2026-11-25,2027-04-18,On Track,6,7.18,Synthetic testing record
+OFT-00065,BUY-0015,Polo Shirt,20345,2026-11-12,2027-01-07,On Track,94,9.29,Synthetic testing record
+OFT-00066,BUY-0013,Shirt,21376,2026-10-30,2027-02-06,On Track,74,3.93,Synthetic testing record
+OFT-00067,BUY-0001,T-Shirt,24632,2026-05-15,2026-07-06,At Risk,33,6.52,Synthetic testing record
+OFT-00068,BUY-0006,Polo Shirt,23171,2026-07-01,2026-11-14,At Risk,68,16.84,Synthetic testing record
+OFT-00069,BUY-0002,Sweatshirt,16583,2026-03-12,2026-08-03,On Track,75,11.71,Synthetic testing record
+OFT-00070,BUY-0013,T-Shirt,20363,2026-06-21,2026-10-16,Completed,90,12.05,Synthetic testing record
+OFT-00071,BUY-0014,Jacket,23285,2026-10-22,2027-03-02,At Risk,75,16.3,Synthetic testing record
+OFT-00072,BUY-0020,Jacket,15388,2026-09-18,2026-10-22,Completed,82,13.72,Synthetic testing record
+OFT-00073,BUY-0014,Leggings,5897,2026-05-14,2026-06-20,At Risk,13,7.81,Synthetic testing record
+OFT-00074,BUY-0020,T-Shirt,9831,2026-05-15,2026-06-18,At Risk,36,15.5,Synthetic testing record
+OFT-00075,BUY-0004,Sweatshirt,14973,2026-01-11,2026-04-01,At Risk,29,12.74,Synthetic testing record
+OFT-00076,BUY-0017,T-Shirt,19699,2026-04-19,2026-05-29,Completed,62,15.84,Synthetic testing record
+OFT-00077,BUY-0015,T-Shirt,22563,2026-09-28,2026-11-08,Completed,36,5.29,Synthetic testing record
+OFT-00078,BUY-0011,Shorts,24357,2026-11-29,2027-03-17,At Risk,28,17.01,Synthetic testing record
+OFT-00079,BUY-0006,Dress,16671,2026-01-11,2026-03-06,At Risk,49,3.49,Synthetic testing record
+OFT-00080,BUY-0004,Jacket,9752,2026-03-06,2026-05-26,At Risk,40,14.47,Synthetic testing record
+OFT-00081,BUY-0008,Sweatshirt,10333,2025-12-29,2026-04-21,At Risk,62,3.08,Synthetic testing record
+OFT-00082,BUY-0009,Dress,18889,2026-10-22,2026-12-01,On Track,36,5.36,Synthetic testing record
+OFT-00083,BUY-0001,Shorts,12573,2026-10-21,2027-03-18,Completed,22,12.16,Synthetic testing record
+OFT-00084,BUY-0005,Dress,12941,2026-07-23,2026-11-19,At Risk,68,6.67,Synthetic testing record
+OFT-00085,BUY-0018,Polo Shirt,17231,2026-06-20,2026-11-06,Completed,76,4.42,Synthetic testing record
+OFT-00086,BUY-0011,Jeans,5890,2026-10-02,2026-11-12,On Track,47,14.25,Synthetic testing record
+OFT-00087,BUY-0015,Sweatshirt,12629,2026-09-21,2026-12-28,On Track,87,15.06,Synthetic testing record
+OFT-00088,BUY-0012,Dress,9562,2025-12-18,2026-02-03,On Track,66,5.63,Synthetic testing record
+OFT-00089,BUY-0010,Leggings,14387,2025-12-13,2026-02-05,At Risk,0,13.96,Synthetic testing record
+OFT-00090,BUY-0010,Sweatshirt,9666,2026-06-02,2026-08-18,At Risk,100,16.34,Synthetic testing record
+OFT-00091,BUY-0010,Leggings,2453,2026-03-28,2026-08-25,At Risk,62,9.95,Synthetic testing record
+OFT-00092,BUY-0015,Jeans,21750,2026-02-19,2026-05-02,On Track,44,13.71,Synthetic testing record
+OFT-00093,BUY-0006,Shorts,19794,2026-10-07,2027-02-24,Completed,93,12.74,Synthetic testing record
+OFT-00094,BUY-0016,Sweatshirt,22190,2026-04-08,2026-06-09,On Track,60,3.88,Synthetic testing record
+OFT-00095,BUY-0011,Shirt,18716,2026-11-08,2027-03-26,At Risk,91,16.91,Synthetic testing record
+OFT-00096,BUY-0019,Hoodie,24808,2026-03-02,2026-07-09,At Risk,86,10.65,Synthetic testing record
+OFT-00097,BUY-0014,Jeans,17480,2026-10-19,2026-12-29,Completed,77,4.04,Synthetic testing record
+OFT-00098,BUY-0002,Shirt,1065,2026-11-28,2026-12-28,At Risk,68,9.69,Synthetic testing record
+OFT-00099,BUY-0002,Jacket,22399,2026-10-13,2026-11-22,Completed,84,10.05,Synthetic testing record
+OFT-00100,BUY-0019,Jeans,2528,2026-10-30,2027-03-21,Completed,50,8.66,Synthetic testing record
+OFT-00101,BUY-0019,Dress,1379,2026-06-12,2026-07-16,At Risk,35,4.97,Synthetic testing record
+OFT-00102,BUY-0014,Shirt,21551,2026-03-22,2026-07-22,At Risk,20,4.54,Synthetic testing record
+OFT-00103,BUY-0011,Polo Shirt,10909,2025-12-07,2026-02-10,At Risk,20,3.13,Synthetic testing record
+OFT-00104,BUY-0001,Sweatshirt,1303,2026-03-21,2026-06-10,On Track,81,10.91,Synthetic testing record
+OFT-00105,BUY-0010,Shirt,23827,2025-12-03,2026-03-04,At Risk,70,6.37,Synthetic testing record
+OFT-00106,BUY-0019,Dress,13296,2026-07-12,2026-11-17,At Risk,33,16.32,Synthetic testing record
+OFT-00107,BUY-0005,T-Shirt,15056,2026-06-03,2026-08-20,Completed,96,17.06,Synthetic testing record
+OFT-00108,BUY-0002,Hoodie,22720,2025-12-03,2026-04-20,Completed,63,6.69,Synthetic testing record
+OFT-00109,BUY-0012,Shirt,13369,2026-07-07,2026-10-24,On Track,91,13.99,Synthetic testing record
+OFT-00110,BUY-0002,Leggings,10066,2025-12-17,2026-02-26,At Risk,53,9.97,Synthetic testing record
+OFT-00111,BUY-0006,Dress,14314,2025-12-24,2026-04-03,At Risk,53,15.63,Synthetic testing record
+OFT-00112,BUY-0017,Leggings,7292,2026-02-27,2026-05-16,At Risk,41,9.93,Synthetic testing record
+OFT-00113,BUY-0004,Jacket,18048,2026-10-17,2027-03-11,At Risk,44,12.04,Synthetic testing record
+OFT-00114,BUY-0001,T-Shirt,17208,2026-08-08,2027-01-03,On Track,12,4.93,Synthetic testing record
+OFT-00115,BUY-0004,Leggings,10615,2026-09-12,2027-01-01,At Risk,90,13.55,Synthetic testing record
+OFT-00116,BUY-0003,Polo Shirt,19037,2025-12-16,2026-02-12,Completed,25,15.62,Synthetic testing record
+OFT-00117,BUY-0005,Leggings,20286,2026-11-27,2027-01-01,At Risk,56,2.72,Synthetic testing record
+OFT-00118,BUY-0007,Hoodie,12886,2026-07-16,2026-12-03,At Risk,13,16.29,Synthetic testing record
+OFT-00119,BUY-0004,Shirt,7647,2026-03-14,2026-06-23,At Risk,51,5.85,Synthetic testing record
+OFT-00120,BUY-0013,Polo Shirt,13754,2026-10-23,2027-03-07,Completed,59,16.02,Synthetic testing record
+OFT-00121,BUY-0016,Shirt,7151,2026-03-29,2026-04-28,At Risk,86,4.97,Synthetic testing record
+OFT-00122,BUY-0003,Polo Shirt,20592,2025-12-15,2026-03-19,On Track,56,6.04,Synthetic testing record
+OFT-00123,BUY-0004,Jeans,5821,2026-09-02,2026-11-17,At Risk,86,11.14,Synthetic testing record
+OFT-00124,BUY-0001,Hoodie,19607,2025-12-15,2026-01-22,On Track,92,14.58,Synthetic testing record
+OFT-00125,BUY-0016,Dress,9723,2026-06-06,2026-09-20,At Risk,59,8.5,Synthetic testing record
+OFT-00126,BUY-0008,Dress,10021,2026-03-01,2026-05-09,Completed,67,11.38,Synthetic testing record
+OFT-00127,BUY-0009,Jeans,16640,2026-09-15,2027-01-26,On Track,40,8.15,Synthetic testing record
+OFT-00128,BUY-0002,Jeans,11286,2026-05-23,2026-07-10,On Track,89,3.88,Synthetic testing record
+OFT-00129,BUY-0010,Sweatshirt,8314,2026-08-20,2026-11-23,On Track,94,8.39,Synthetic testing record
+OFT-00130,BUY-0007,Leggings,13439,2026-03-04,2026-04-15,On Track,1,10.76,Synthetic testing record
+OFT-00131,BUY-0003,T-Shirt,4580,2026-09-18,2027-01-14,On Track,64,6.56,Synthetic testing record
+OFT-00132,BUY-0017,Shirt,18971,2026-06-23,2026-08-25,At Risk,44,8.23,Synthetic testing record
+OFT-00133,BUY-0014,Leggings,7397,2026-02-20,2026-04-16,Completed,62,3.62,Synthetic testing record
+OFT-00134,BUY-0013,Jeans,14903,2026-07-26,2026-11-06,On Track,54,15.03,Synthetic testing record
+OFT-00135,BUY-0012,Sweatshirt,24024,2026-10-11,2027-02-02,On Track,83,16.27,Synthetic testing record
+OFT-00136,BUY-0001,Dress,2859,2026-07-06,2026-09-13,At Risk,44,6.54,Synthetic testing record
+OFT-00137,BUY-0012,Sweatshirt,18758,2026-05-26,2026-08-26,Completed,61,12.61,Synthetic testing record
+OFT-00138,BUY-0001,Jacket,23099,2026-10-12,2026-12-25,At Risk,57,2.81,Synthetic testing record
+OFT-00139,BUY-0014,Shorts,14599,2026-11-29,2027-01-21,At Risk,21,6.25,Synthetic testing record
+OFT-00140,BUY-0002,Shorts,12612,2026-09-07,2027-01-08,At Risk,74,13.83,Synthetic testing record
+OFT-00141,BUY-0019,T-Shirt,23100,2026-08-14,2026-10-07,Completed,36,11.0,Synthetic testing record
+OFT-00142,BUY-0010,Jeans,17921,2026-02-15,2026-04-06,Completed,9,6.33,Synthetic testing record
+OFT-00143,BUY-0017,Dress,15502,2026-05-12,2026-09-12,On Track,39,11.3,Synthetic testing record
+OFT-00144,BUY-0015,Sweatshirt,6642,2026-03-27,2026-06-28,On Track,65,10.06,Synthetic testing record
+OFT-00145,BUY-0003,Jacket,24167,2026-01-02,2026-05-15,Completed,29,10.13,Synthetic testing record
+OFT-00146,BUY-0020,T-Shirt,8518,2026-09-20,2027-01-23,On Track,14,5.08,Synthetic testing record
+OFT-00147,BUY-0009,T-Shirt,20248,2026-06-22,2026-08-02,On Track,42,11.01,Synthetic testing record
+OFT-00148,BUY-0005,Jacket,20561,2026-04-10,2026-06-17,At Risk,28,3.26,Synthetic testing record
+OFT-00149,BUY-0016,Polo Shirt,20121,2026-04-15,2026-05-15,On Track,87,3.72,Synthetic testing record
+OFT-00150,BUY-0010,Jacket,17612,2026-08-03,2026-12-09,Completed,9,7.72,Synthetic testing record
+OFT-00151,BUY-0007,Dress,10795,2025-12-29,2026-04-22,On Track,27,13.07,Synthetic testing record
+OFT-00152,BUY-0015,Shirt,15052,2026-08-31,2026-12-15,Completed,74,11.34,Synthetic testing record
+OFT-00153,BUY-0019,Jeans,12847,2026-05-01,2026-06-20,On Track,97,16.22,Synthetic testing record
+OFT-00154,BUY-0009,Jeans,24525,2026-06-02,2026-09-06,At Risk,26,12.35,Synthetic testing record
+OFT-00155,BUY-0015,Sweatshirt,4243,2026-10-24,2027-03-23,Completed,42,10.3,Synthetic testing record
+OFT-00156,BUY-0012,Leggings,4197,2025-12-20,2026-02-27,At Risk,31,11.07,Synthetic testing record
+OFT-00157,BUY-0010,Sweatshirt,22045,2026-04-01,2026-06-20,On Track,11,16.01,Synthetic testing record
+OFT-00158,BUY-0011,Dress,5214,2026-06-10,2026-08-21,At Risk,75,3.21,Synthetic testing record
+OFT-00159,BUY-0020,Shirt,2485,2026-08-28,2026-12-23,On Track,17,15.76,Synthetic testing record
+OFT-00160,BUY-0001,Hoodie,8237,2025-12-21,2026-03-03,On Track,57,13.04,Synthetic testing record
+OFT-00161,BUY-0008,Leggings,15426,2026-08-14,2026-09-15,At Risk,6,14.33,Synthetic testing record
+OFT-00162,BUY-0019,Hoodie,709,2026-04-01,2026-07-31,At Risk,44,3.42,Synthetic testing record
+OFT-00163,BUY-0008,Polo Shirt,20859,2026-06-26,2026-10-16,Completed,24,8.03,Synthetic testing record
+OFT-00164,BUY-0009,T-Shirt,18667,2026-06-16,2026-09-09,At Risk,49,3.38,Synthetic testing record
+OFT-00165,BUY-0008,Shirt,9986,2026-05-23,2026-09-14,Completed,12,7.28,Synthetic testing record
+OFT-00166,BUY-0005,T-Shirt,14051,2026-03-03,2026-07-16,Completed,52,14.7,Synthetic testing record
+OFT-00167,BUY-0005,Shorts,7472,2026-07-30,2026-09-05,At Risk,13,11.36,Synthetic testing record
+OFT-00168,BUY-0009,T-Shirt,10197,2026-02-03,2026-05-19,Completed,18,7.48,Synthetic testing record
+OFT-00169,BUY-0020,Shorts,9433,2026-09-29,2026-10-31,Completed,42,12.73,Synthetic testing record
+OFT-00170,BUY-0016,Jeans,8223,2026-07-16,2026-09-12,On Track,2,16.94,Synthetic testing record
+OFT-00171,BUY-0013,Shorts,14943,2026-03-28,2026-04-28,On Track,6,17.96,Synthetic testing record
+OFT-00172,BUY-0012,T-Shirt,4120,2026-02-03,2026-06-24,Completed,37,3.32,Synthetic testing record
+OFT-00173,BUY-0011,T-Shirt,21234,2026-03-17,2026-06-10,At Risk,30,8.93,Synthetic testing record
+OFT-00174,BUY-0008,Polo Shirt,15700,2026-07-27,2026-11-13,Completed,48,5.24,Synthetic testing record
+OFT-00175,BUY-0001,Sweatshirt,4191,2026-10-17,2027-01-20,At Risk,61,13.66,Synthetic testing record
+OFT-00176,BUY-0003,Jeans,22469,2026-01-04,2026-02-18,On Track,57,5.79,Synthetic testing record
+OFT-00177,BUY-0015,Dress,6492,2026-10-31,2027-03-04,At Risk,57,16.2,Synthetic testing record
+OFT-00178,BUY-0013,Dress,23090,2026-11-01,2027-01-06,On Track,81,3.61,Synthetic testing record
+OFT-00179,BUY-0013,Leggings,19792,2026-05-28,2026-09-21,At Risk,3,6.16,Synthetic testing record
+OFT-00180,BUY-0009,Dress,23635,2026-06-25,2026-10-21,Completed,32,6.83,Synthetic testing record
+OFT-00181,BUY-0019,Leggings,11755,2026-10-24,2026-12-08,On Track,32,4.17,Synthetic testing record
+OFT-00182,BUY-0009,Jeans,10440,2026-02-12,2026-05-21,At Risk,5,13.73,Synthetic testing record
+OFT-00183,BUY-0010,Leggings,8164,2026-11-22,2027-03-19,Completed,90,4.38,Synthetic testing record
+OFT-00184,BUY-0018,Shirt,14151,2026-01-04,2026-04-15,Completed,53,15.75,Synthetic testing record
+OFT-00185,BUY-0019,Jeans,11674,2025-12-15,2026-05-06,Completed,25,7.05,Synthetic testing record
+OFT-00186,BUY-0003,Polo Shirt,10077,2026-07-05,2026-08-14,On Track,92,17.03,Synthetic testing record
+OFT-00187,BUY-0003,Polo Shirt,19800,2026-05-24,2026-08-21,On Track,95,2.85,Synthetic testing record
+OFT-00188,BUY-0017,Jeans,8341,2026-11-12,2027-03-23,On Track,36,9.83,Synthetic testing record
+OFT-00189,BUY-0006,Hoodie,3516,2026-10-14,2026-12-07,Completed,54,4.01,Synthetic testing record
+OFT-00190,BUY-0007,Polo Shirt,9714,2026-06-21,2026-11-12,Completed,67,3.25,Synthetic testing record
+OFT-00191,BUY-0008,Sweatshirt,19687,2026-11-19,2027-01-01,At Risk,9,12.86,Synthetic testing record
+OFT-00192,BUY-0002,Jeans,15967,2026-07-28,2026-09-11,Completed,86,4.36,Synthetic testing record
+OFT-00193,BUY-0004,Sweatshirt,16689,2026-04-20,2026-06-20,Completed,17,8.96,Synthetic testing record
+OFT-00194,BUY-0013,Sweatshirt,1962,2026-04-02,2026-06-12,Completed,5,13.69,Synthetic testing record
+OFT-00195,BUY-0007,Sweatshirt,21535,2026-01-28,2026-03-05,At Risk,18,11.79,Synthetic testing record
+OFT-00196,BUY-0016,Leggings,11783,2026-01-29,2026-05-04,At Risk,88,7.18,Synthetic testing record
+OFT-00197,BUY-0006,Sweatshirt,12956,2025-12-31,2026-04-15,Completed,48,13.76,Synthetic testing record
+OFT-00198,BUY-0013,Hoodie,642,2026-02-24,2026-07-19,At Risk,43,10.43,Synthetic testing record
+OFT-00199,BUY-0014,Shorts,10209,2026-03-08,2026-07-15,Completed,60,10.42,Synthetic testing record
+OFT-00200,BUY-0015,Jacket,22506,2026-02-28,2026-04-11,On Track,85,12.27,Synthetic testing record
+OFT-00201,BUY-0005,T-Shirt,2957,2026-07-24,2026-12-13,Completed,52,5.49,Synthetic testing record
+OFT-00202,BUY-0005,Shorts,6701,2026-07-16,2026-12-04,Completed,28,13.3,Synthetic testing record
+OFT-00203,BUY-0013,Jeans,18218,2026-01-10,2026-03-29,On Track,66,9.17,Synthetic testing record
+OFT-00204,BUY-0019,Polo Shirt,19166,2026-03-13,2026-06-22,On Track,60,5.3,Synthetic testing record
+OFT-00205,BUY-0018,Shorts,22159,2026-03-30,2026-08-11,Completed,54,6.74,Synthetic testing record
+OFT-00206,BUY-0018,T-Shirt,13257,2026-09-19,2027-01-03,At Risk,84,4.65,Synthetic testing record
+OFT-00207,BUY-0007,Shorts,2841,2026-08-06,2026-12-28,At Risk,33,14.68,Synthetic testing record
+OFT-00208,BUY-0002,Polo Shirt,9815,2026-08-28,2026-10-02,At Risk,58,6.05,Synthetic testing record
+OFT-00209,BUY-0008,Shirt,3998,2026-08-16,2026-12-30,On Track,33,12.48,Synthetic testing record
+OFT-00210,BUY-0008,Leggings,12276,2026-03-22,2026-07-17,On Track,77,3.72,Synthetic testing record
+OFT-00211,BUY-0011,Leggings,2978,2026-08-25,2026-10-28,On Track,34,2.55,Synthetic testing record
+OFT-00212,BUY-0008,Jeans,4637,2026-06-03,2026-09-19,Completed,79,12.41,Synthetic testing record
+OFT-00213,BUY-0017,Hoodie,21433,2026-05-16,2026-06-15,On Track,1,13.7,Synthetic testing record
+OFT-00214,BUY-0009,Sweatshirt,24444,2026-07-14,2026-10-25,Completed,47,2.53,Synthetic testing record
+OFT-00215,BUY-0008,Dress,4899,2026-07-26,2026-09-14,Completed,91,4.04,Synthetic testing record
+OFT-00216,BUY-0006,Polo Shirt,21107,2026-07-01,2026-10-23,On Track,41,6.48,Synthetic testing record
+OFT-00217,BUY-0010,Sweatshirt,16735,2026-08-24,2026-10-25,At Risk,37,17.0,Synthetic testing record
+OFT-00218,BUY-0004,T-Shirt,6688,2026-09-20,2027-01-19,On Track,30,9.14,Synthetic testing record
+OFT-00219,BUY-0008,Jacket,7516,2026-08-08,2026-12-06,Completed,97,11.43,Synthetic testing record
+OFT-00220,BUY-0010,Leggings,13926,2026-02-04,2026-06-11,At Risk,40,10.44,Synthetic testing record
+OFT-00221,BUY-0010,Shirt,17825,2026-04-28,2026-06-24,At Risk,7,11.8,Synthetic testing record
+OFT-00222,BUY-0014,Hoodie,3966,2026-03-09,2026-04-25,On Track,77,10.64,Synthetic testing record
+OFT-00223,BUY-0013,Jacket,1676,2026-11-09,2027-01-16,On Track,62,12.87,Synthetic testing record
+OFT-00224,BUY-0012,Shirt,5575,2026-09-04,2026-10-12,Completed,71,11.28,Synthetic testing record
+OFT-00225,BUY-0018,T-Shirt,7086,2026-11-29,2027-03-04,Completed,65,7.35,Synthetic testing record
+OFT-00226,BUY-0018,Polo Shirt,23648,2025-12-11,2026-03-05,On Track,94,12.02,Synthetic testing record
+OFT-00227,BUY-0001,Jeans,18156,2026-11-21,2027-02-12,At Risk,92,10.36,Synthetic testing record
+OFT-00228,BUY-0014,T-Shirt,4907,2026-02-24,2026-03-31,At Risk,70,12.38,Synthetic testing record
+OFT-00229,BUY-0008,Jeans,10022,2026-01-03,2026-04-21,At Risk,23,9.57,Synthetic testing record
+OFT-00230,BUY-0010,Jeans,21969,2026-09-15,2026-11-25,At Risk,2,5.39,Synthetic testing record
+OFT-00231,BUY-0018,Dress,19210,2026-09-11,2026-11-14,At Risk,91,8.14,Synthetic testing record
+OFT-00232,BUY-0015,Leggings,10737,2026-11-20,2027-04-18,Completed,23,13.28,Synthetic testing record
+OFT-00233,BUY-0011,T-Shirt,23004,2026-01-13,2026-06-04,At Risk,54,5.6,Synthetic testing record
+OFT-00234,BUY-0020,Shirt,16593,2026-11-17,2027-02-06,On Track,93,8.14,Synthetic testing record
+OFT-00235,BUY-0005,Leggings,2776,2026-01-05,2026-03-14,Completed,53,9.08,Synthetic testing record
+OFT-00236,BUY-0014,Sweatshirt,18446,2025-12-08,2026-03-20,On Track,15,11.62,Synthetic testing record
+OFT-00237,BUY-0014,Jacket,11967,2026-07-10,2026-11-10,On Track,90,6.44,Synthetic testing record
+OFT-00238,BUY-0020,T-Shirt,24796,2026-01-24,2026-04-25,On Track,63,11.4,Synthetic testing record
+OFT-00239,BUY-0005,Polo Shirt,16875,2026-08-29,2026-11-01,Completed,87,8.56,Synthetic testing record
+OFT-00240,BUY-0015,Dress,2512,2026-06-09,2026-09-11,Completed,100,7.85,Synthetic testing record
+OFT-00241,BUY-0008,Jeans,17155,2026-10-16,2027-02-15,Completed,1,16.27,Synthetic testing record
+OFT-00242,BUY-0005,Jacket,10229,2026-01-04,2026-05-16,At Risk,24,14.06,Synthetic testing record
+OFT-00243,BUY-0004,Shirt,23370,2026-10-26,2027-03-13,At Risk,25,8.98,Synthetic testing record
+OFT-00244,BUY-0002,Sweatshirt,21550,2026-04-29,2026-09-19,At Risk,77,16.27,Synthetic testing record
+OFT-00245,BUY-0016,Leggings,7376,2026-09-10,2027-01-28,On Track,54,11.36,Synthetic testing record
+OFT-00246,BUY-0001,Polo Shirt,14846,2026-05-22,2026-09-30,On Track,79,10.91,Synthetic testing record
+OFT-00247,BUY-0017,Jacket,2905,2025-12-09,2026-02-13,At Risk,16,16.12,Synthetic testing record
+OFT-00248,BUY-0018,T-Shirt,2647,2026-02-25,2026-07-16,Completed,5,16.88,Synthetic testing record
+OFT-00249,BUY-0008,Shorts,20342,2026-05-21,2026-08-03,On Track,64,13.67,Synthetic testing record
+OFT-00250,BUY-0015,T-Shirt,23882,2026-04-13,2026-09-01,At Risk,70,4.61,Synthetic testing record
+OFT-00251,BUY-0020,Jeans,8133,2026-03-16,2026-05-01,On Track,15,11.74,Synthetic testing record
+OFT-00252,BUY-0004,Jacket,22648,2026-08-16,2026-10-26,On Track,95,8.9,Synthetic testing record
+OFT-00253,BUY-0011,Sweatshirt,14021,2026-02-04,2026-03-21,On Track,2,10.34,Synthetic testing record
+OFT-00254,BUY-0008,Shorts,10695,2026-08-29,2026-10-19,Completed,74,13.14,Synthetic testing record
+OFT-00255,BUY-0013,Polo Shirt,5330,2026-02-02,2026-04-30,Completed,100,15.82,Synthetic testing record
+OFT-00256,BUY-0004,Jeans,4849,2026-03-31,2026-06-07,At Risk,35,2.59,Synthetic testing record
+OFT-00257,BUY-0017,Jeans,1950,2026-04-15,2026-06-22,At Risk,79,10.42,Synthetic testing record
+OFT-00258,BUY-0007,Hoodie,24322,2026-07-28,2026-11-03,On Track,29,13.17,Synthetic testing record
+OFT-00259,BUY-0018,Leggings,1434,2026-10-02,2026-12-22,On Track,39,5.22,Synthetic testing record
+OFT-00260,BUY-0010,T-Shirt,3895,2026-11-05,2027-01-31,Completed,87,3.39,Synthetic testing record
+OFT-00261,BUY-0011,Jeans,4920,2026-09-05,2026-12-10,At Risk,18,9.02,Synthetic testing record
+OFT-00262,BUY-0006,Polo Shirt,21077,2026-07-20,2026-11-16,Completed,54,14.19,Synthetic testing record
+OFT-00263,BUY-0016,Leggings,17626,2026-08-27,2026-12-26,At Risk,43,9.47,Synthetic testing record
+OFT-00264,BUY-0020,T-Shirt,1991,2026-07-29,2026-10-03,Completed,93,5.84,Synthetic testing record
+OFT-00265,BUY-0015,Sweatshirt,21355,2026-02-05,2026-03-08,At Risk,0,14.5,Synthetic testing record
+OFT-00266,BUY-0016,Shirt,23663,2026-10-06,2026-11-28,Completed,14,6.12,Synthetic testing record
+OFT-00267,BUY-0014,Jacket,10810,2026-01-04,2026-02-23,Completed,73,12.18,Synthetic testing record
+OFT-00268,BUY-0013,Jeans,8346,2025-12-08,2026-03-14,On Track,50,12.04,Synthetic testing record
+OFT-00269,BUY-0003,Polo Shirt,21089,2026-10-12,2027-01-31,Completed,39,4.77,Synthetic testing record
+OFT-00270,BUY-0010,Shirt,4534,2025-12-25,2026-04-12,On Track,70,11.84,Synthetic testing record
+OFT-00271,BUY-0015,Leggings,14977,2026-04-29,2026-09-17,At Risk,88,16.66,Synthetic testing record
+OFT-00272,BUY-0019,Hoodie,9896,2026-09-20,2026-11-09,Completed,51,13.7,Synthetic testing record
+OFT-00273,BUY-0012,Shorts,21883,2026-03-03,2026-06-20,On Track,12,15.95,Synthetic testing record
+OFT-00274,BUY-0018,Shirt,20853,2026-10-08,2026-12-30,On Track,88,13.32,Synthetic testing record
+OFT-00275,BUY-0011,Dress,10263,2026-08-08,2026-12-10,At Risk,85,11.74,Synthetic testing record
+OFT-00276,BUY-0006,Sweatshirt,2713,2026-05-22,2026-07-07,At Risk,41,6.21,Synthetic testing record
+OFT-00277,BUY-0019,Jacket,4533,2026-03-31,2026-05-31,On Track,64,4.36,Synthetic testing record
+OFT-00278,BUY-0019,Shorts,18922,2025-12-15,2026-04-02,At Risk,43,8.16,Synthetic testing record
+OFT-00279,BUY-0006,Polo Shirt,24583,2026-04-21,2026-05-30,At Risk,70,13.03,Synthetic testing record
+OFT-00280,BUY-0012,Leggings,3236,2025-12-25,2026-02-04,At Risk,56,7.48,Synthetic testing record
+OFT-00281,BUY-0002,T-Shirt,19117,2026-02-15,2026-04-19,On Track,47,9.26,Synthetic testing record
+OFT-00282,BUY-0019,Shirt,18580,2026-02-24,2026-04-05,Completed,28,16.06,Synthetic testing record
+OFT-00283,BUY-0003,Jacket,18028,2026-09-11,2026-11-11,Completed,61,13.18,Synthetic testing record
+OFT-00284,BUY-0018,Jeans,2945,2026-05-04,2026-07-04,Completed,73,17.4,Synthetic testing record
+OFT-00285,BUY-0002,Shorts,8634,2026-01-07,2026-04-30,At Risk,77,13.38,Synthetic testing record
+OFT-00286,BUY-0015,T-Shirt,21390,2026-03-28,2026-06-22,Completed,33,2.66,Synthetic testing record
+OFT-00287,BUY-0002,Jacket,18325,2026-05-18,2026-07-14,At Risk,17,6.02,Synthetic testing record
+OFT-00288,BUY-0017,Jeans,16168,2026-10-27,2027-01-11,At Risk,32,12.08,Synthetic testing record
+OFT-00289,BUY-0004,Hoodie,21116,2026-04-14,2026-06-03,At Risk,99,11.44,Synthetic testing record
+OFT-00290,BUY-0010,Dress,17390,2026-06-21,2026-09-08,At Risk,49,14.88,Synthetic testing record
+OFT-00291,BUY-0019,Dress,13700,2026-05-17,2026-08-11,On Track,31,16.22,Synthetic testing record
+OFT-00292,BUY-0010,Hoodie,8628,2026-04-15,2026-07-09,Completed,70,4.89,Synthetic testing record
+OFT-00293,BUY-0005,Jeans,2295,2026-01-28,2026-03-21,Completed,17,12.03,Synthetic testing record
+OFT-00294,BUY-0020,T-Shirt,24831,2025-11-29,2026-02-25,Completed,89,7.68,Synthetic testing record
+OFT-00295,BUY-0006,Shirt,2030,2026-11-19,2027-03-11,On Track,40,17.39,Synthetic testing record
+OFT-00296,BUY-0005,Leggings,18064,2026-07-04,2026-09-16,Completed,26,11.42,Synthetic testing record
+OFT-00297,BUY-0016,Dress,13752,2026-03-18,2026-06-26,Completed,70,4.84,Synthetic testing record
+OFT-00298,BUY-0004,Polo Shirt,17292,2026-07-08,2026-10-09,On Track,48,7.25,Synthetic testing record
+OFT-00299,BUY-0018,Polo Shirt,5426,2026-07-23,2026-11-14,On Track,80,17.17,Synthetic testing record
+OFT-00300,BUY-0007,Leggings,6882,2026-01-13,2026-03-28,Completed,87,10.61,Synthetic testing record
+OFT-00301,BUY-0007,Hoodie,7458,2026-06-28,2026-08-15,Completed,57,11.86,Synthetic testing record
+OFT-00302,BUY-0018,Leggings,23096,2026-08-07,2026-12-08,Completed,16,4.15,Synthetic testing record
+OFT-00303,BUY-0016,Polo Shirt,1088,2026-09-21,2027-02-07,Completed,17,7.29,Synthetic testing record
+OFT-00304,BUY-0008,Shorts,9553,2026-09-26,2026-11-06,At Risk,73,17.14,Synthetic testing record
+OFT-00305,BUY-0018,Leggings,7367,2026-05-21,2026-06-23,On Track,41,12.42,Synthetic testing record
+OFT-00306,BUY-0011,Shirt,15660,2026-05-09,2026-06-29,On Track,87,4.95,Synthetic testing record
+OFT-00307,BUY-0007,Hoodie,21156,2026-10-29,2027-02-22,On Track,1,4.35,Synthetic testing record
+OFT-00308,BUY-0016,Hoodie,21815,2025-12-23,2026-04-06,On Track,60,14.87,Synthetic testing record
+OFT-00309,BUY-0010,Jeans,792,2026-05-18,2026-07-17,At Risk,0,3.15,Synthetic testing record
+OFT-00310,BUY-0020,Dress,24476,2026-10-16,2026-12-23,Completed,0,7.17,Synthetic testing record
+OFT-00311,BUY-0016,T-Shirt,24832,2026-08-21,2026-10-14,On Track,12,12.26,Synthetic testing record
+OFT-00312,BUY-0006,Dress,10260,2026-01-06,2026-04-17,At Risk,40,12.63,Synthetic testing record
+OFT-00313,BUY-0017,Jacket,13633,2026-05-24,2026-07-16,On Track,15,4.79,Synthetic testing record
+OFT-00314,BUY-0014,Sweatshirt,22532,2026-03-17,2026-05-08,At Risk,100,15.09,Synthetic testing record
+OFT-00315,BUY-0016,Shirt,16759,2026-04-04,2026-06-15,Completed,14,5.7,Synthetic testing record
+OFT-00316,BUY-0017,Jacket,15216,2025-12-25,2026-04-22,On Track,56,16.75,Synthetic testing record
+OFT-00317,BUY-0004,Sweatshirt,6128,2026-01-20,2026-05-26,On Track,100,14.25,Synthetic testing record
+OFT-00318,BUY-0019,Shorts,17675,2026-10-11,2026-11-28,Completed,32,6.4,Synthetic testing record
+OFT-00319,BUY-0012,Sweatshirt,7596,2026-05-01,2026-07-18,At Risk,12,6.91,Synthetic testing record
+OFT-00320,BUY-0017,Hoodie,1116,2026-05-14,2026-06-28,On Track,67,10.62,Synthetic testing record
+OFT-00321,BUY-0017,Hoodie,11402,2026-04-07,2026-05-15,At Risk,41,7.48,Synthetic testing record
+OFT-00322,BUY-0016,Leggings,17726,2026-03-16,2026-07-30,On Track,37,11.15,Synthetic testing record
+OFT-00323,BUY-0013,Shorts,23029,2026-07-16,2026-08-24,On Track,81,7.14,Synthetic testing record
+OFT-00324,BUY-0013,Hoodie,3570,2026-02-22,2026-05-06,On Track,66,8.52,Synthetic testing record
+OFT-00325,BUY-0016,Leggings,23264,2026-07-24,2026-11-18,Completed,92,14.59,Synthetic testing record
+OFT-00326,BUY-0013,Polo Shirt,5373,2026-10-24,2026-12-16,At Risk,33,7.15,Synthetic testing record
+OFT-00327,BUY-0013,Polo Shirt,13559,2026-09-28,2026-11-02,Completed,78,9.97,Synthetic testing record
+OFT-00328,BUY-0016,Jeans,9635,2026-07-23,2026-10-10,Completed,33,13.69,Synthetic testing record
+OFT-00329,BUY-0010,Sweatshirt,22062,2026-01-09,2026-02-13,On Track,14,14.67,Synthetic testing record
+OFT-00330,BUY-0018,T-Shirt,2262,2026-07-17,2026-09-23,At Risk,38,10.54,Synthetic testing record
+OFT-00331,BUY-0017,Polo Shirt,16849,2026-05-22,2026-07-06,At Risk,18,10.94,Synthetic testing record
+OFT-00332,BUY-0005,Dress,2457,2026-03-12,2026-06-19,At Risk,54,8.83,Synthetic testing record
+OFT-00333,BUY-0004,Jeans,16541,2026-07-24,2026-11-29,Completed,83,16.97,Synthetic testing record
+OFT-00334,BUY-0020,Jeans,11082,2026-10-02,2027-02-07,At Risk,7,4.67,Synthetic testing record
+OFT-00335,BUY-0001,Shirt,4810,2026-03-22,2026-06-18,On Track,55,8.54,Synthetic testing record
+OFT-00336,BUY-0007,Jeans,23745,2026-11-01,2026-12-27,At Risk,44,11.14,Synthetic testing record
+OFT-00337,BUY-0006,T-Shirt,20423,2026-01-09,2026-04-23,On Track,24,2.74,Synthetic testing record
+OFT-00338,BUY-0006,Sweatshirt,23936,2025-12-16,2026-02-14,Completed,64,7.15,Synthetic testing record
+OFT-00339,BUY-0008,T-Shirt,10385,2025-12-17,2026-01-19,Completed,75,6.33,Synthetic testing record
+OFT-00340,BUY-0018,Dress,6405,2026-10-11,2027-03-05,Completed,77,7.93,Synthetic testing record
+OFT-00341,BUY-0013,Shirt,15887,2026-05-18,2026-08-01,On Track,17,17.62,Synthetic testing record
+OFT-00342,BUY-0009,Sweatshirt,9019,2026-05-16,2026-08-24,On Track,85,15.18,Synthetic testing record
+OFT-00343,BUY-0009,Leggings,12506,2026-02-12,2026-05-07,At Risk,90,6.7,Synthetic testing record
+OFT-00344,BUY-0001,Jeans,2656,2026-06-18,2026-09-16,Completed,53,13.86,Synthetic testing record
+OFT-00345,BUY-0013,Jacket,18263,2026-05-02,2026-08-02,On Track,1,12.55,Synthetic testing record
+OFT-00346,BUY-0016,Shorts,16990,2026-03-26,2026-04-29,Completed,61,9.23,Synthetic testing record
+OFT-00347,BUY-0009,Polo Shirt,2237,2026-10-22,2027-03-17,On Track,53,17.82,Synthetic testing record
+OFT-00348,BUY-0005,Dress,7227,2026-01-21,2026-05-23,On Track,59,6.04,Synthetic testing record
+OFT-00349,BUY-0018,Dress,3552,2026-10-03,2027-02-26,At Risk,16,14.1,Synthetic testing record
+OFT-00350,BUY-0001,Jacket,14204,2026-05-18,2026-09-23,On Track,78,8.21,Synthetic testing record
+OFT-F0001,BUY-0019,Polo Shirt,14665,2027-01-06,2027-05-03,On Track,0,17.32,Synthetic future order
+OFT-F0002,BUY-0010,Polo Shirt,24759,2027-02-14,2027-03-26,On Track,0,11.4,Synthetic future order
+OFT-F0003,BUY-0015,Polo Shirt,17168,2026-12-02,2027-04-09,On Track,0,12.17,Synthetic future order
+OFT-F0004,BUY-0019,Hoodie,3941,2027-02-14,2027-04-01,On Track,0,14.79,Synthetic future order
+OFT-F0005,BUY-0014,Shorts,28918,2027-01-20,2027-04-20,On Track,0,10.54,Synthetic future order
+OFT-F0006,BUY-0008,Dress,2255,2027-01-28,2027-05-13,On Track,0,16.99,Synthetic future order
+OFT-F0007,BUY-0008,T-Shirt,27430,2026-12-28,2027-03-29,On Track,0,3.65,Synthetic future order
+OFT-F0008,BUY-0018,Leggings,13359,2026-11-30,2027-03-15,On Track,0,5.84,Synthetic future order
+OFT-F0009,BUY-0001,Sweatshirt,2357,2027-01-12,2027-05-28,On Track,0,10.11,Synthetic future order
+OFT-F0010,BUY-0010,Polo Shirt,2402,2026-12-03,2027-02-02,On Track,0,15.38,Synthetic future order
+OFT-F0011,BUY-0014,Leggings,7610,2027-01-16,2027-05-10,On Track,0,8.16,Synthetic future order
+OFT-F0012,BUY-0006,Shirt,24083,2027-01-09,2027-03-19,On Track,0,14.34,Synthetic future order
+OFT-F0013,BUY-0020,Hoodie,20843,2026-12-30,2027-04-06,On Track,0,3.92,Synthetic future order
+OFT-F0014,BUY-0017,Jeans,2237,2027-02-01,2027-05-10,On Track,0,13.13,Synthetic future order
+OFT-F0015,BUY-0018,Hoodie,2574,2027-01-21,2027-05-03,On Track,0,13.82,Synthetic future order
+OFT-F0016,BUY-0007,Jacket,8565,2026-12-27,2027-02-10,On Track,0,15.54,Synthetic future order
+OFT-F0017,BUY-0001,Jacket,20264,2027-02-17,2027-06-08,On Track,0,6.17,Synthetic future order
+OFT-F0018,BUY-0010,Jacket,26352,2026-12-24,2027-03-22,On Track,0,6.49,Synthetic future order
+OFT-F0019,BUY-0015,Dress,10510,2027-01-08,2027-05-18,On Track,0,17.67,Synthetic future order
+OFT-F0020,BUY-0009,Shorts,19227,2027-02-03,2027-05-21,On Track,0,9.63,Synthetic future order
+OFT-F0021,BUY-0015,Dress,6262,2027-01-01,2027-04-13,On Track,0,8.63,Synthetic future order
+OFT-F0022,BUY-0005,Jacket,4243,2027-01-25,2027-05-31,On Track,0,12.23,Synthetic future order
+OFT-F0023,BUY-0009,Leggings,17877,2027-01-17,2027-05-13,On Track,0,6.53,Synthetic future order
+OFT-F0024,BUY-0018,Shirt,12260,2027-01-31,2027-05-29,On Track,0,4.76,Synthetic future order
+OFT-F0025,BUY-0004,Hoodie,17462,2027-02-16,2027-05-07,On Track,0,2.96,Synthetic future order
+OFT-F0026,BUY-0006,Polo Shirt,9400,2026-12-21,2027-02-02,On Track,0,15.51,Synthetic future order
+OFT-F0027,BUY-0009,Jeans,9581,2026-12-20,2027-04-24,On Track,0,3.89,Synthetic future order
+OFT-F0028,BUY-0009,Shirt,25181,2026-12-07,2027-04-07,On Track,0,8.56,Synthetic future order
+OFT-F0029,BUY-0018,Leggings,29617,2026-12-26,2027-02-21,On Track,0,12.63,Synthetic future order
+OFT-F0030,BUY-0001,Shirt,2803,2027-02-18,2027-05-04,On Track,0,3.9,Synthetic future order
+OFT-F0031,BUY-0005,Shirt,22843,2026-12-26,2027-03-19,On Track,0,5.29,Synthetic future order
+OFT-F0032,BUY-0002,Shorts,23955,2027-02-03,2027-04-27,On Track,0,4.09,Synthetic future order
+OFT-F0033,BUY-0020,Dress,20925,2026-12-08,2027-01-25,On Track,0,8.63,Synthetic future order
+OFT-F0034,BUY-0008,Polo Shirt,5068,2026-12-12,2027-04-18,On Track,0,16.05,Synthetic future order
+OFT-F0035,BUY-0020,Shirt,13900,2027-01-28,2027-05-16,On Track,0,8.49,Synthetic future order
+OFT-F0036,BUY-0008,Sweatshirt,4502,2027-01-20,2027-06-07,On Track,0,14.56,Synthetic future order
+OFT-F0037,BUY-0009,Shorts,5033,2027-02-21,2027-04-30,On Track,0,9.99,Synthetic future order
+OFT-F0038,BUY-0009,Sweatshirt,26690,2026-11-30,2027-03-18,On Track,0,16.65,Synthetic future order
+OFT-F0039,BUY-0011,Jeans,6908,2027-02-26,2027-05-01,On Track,0,3.51,Synthetic future order
+OFT-F0040,BUY-0012,Jacket,19388,2026-12-17,2027-02-22,On Track,0,12.18,Synthetic future order
+OFT-F0041,BUY-0009,Polo Shirt,14462,2027-01-16,2027-05-12,On Track,0,17.39,Synthetic future order
+OFT-F0042,BUY-0003,Dress,29349,2027-02-20,2027-06-21,On Track,0,14.03,Synthetic future order
+OFT-F0043,BUY-0019,Polo Shirt,24425,2027-01-09,2027-03-26,On Track,0,6.39,Synthetic future order
+OFT-F0044,BUY-0019,Polo Shirt,20265,2027-02-23,2027-04-16,On Track,0,14.39,Synthetic future order
+OFT-F0045,BUY-0015,Shirt,9623,2027-01-31,2027-04-07,On Track,0,11.02,Synthetic future order
+OFT-F0046,BUY-0004,Shorts,20987,2027-02-24,2027-05-02,On Track,0,3.47,Synthetic future order
+OFT-F0047,BUY-0016,Leggings,22975,2026-12-27,2027-03-18,On Track,0,8.28,Synthetic future order
+OFT-F0048,BUY-0014,Hoodie,26717,2027-01-24,2027-05-31,On Track,0,10.12,Synthetic future order
+OFT-F0049,BUY-0020,Sweatshirt,4457,2027-01-29,2027-04-21,On Track,0,8.93,Synthetic future order
+OFT-F0050,BUY-0019,T-Shirt,17447,2026-12-04,2027-01-14,On Track,0,11.04,Synthetic future order
+OFT-F0051,BUY-0016,Polo Shirt,3081,2027-02-27,2027-06-10,On Track,0,6.62,Synthetic future order
+OFT-F0052,BUY-0005,Dress,27105,2026-12-17,2027-03-22,On Track,0,17.07,Synthetic future order
+OFT-F0053,BUY-0003,Jeans,2198,2027-02-27,2027-06-13,On Track,0,15.81,Synthetic future order
+OFT-F0054,BUY-0014,Leggings,19854,2026-12-05,2027-03-16,On Track,0,5.2,Synthetic future order
+OFT-F0055,BUY-0012,Leggings,19352,2027-02-24,2027-04-25,On Track,0,4.56,Synthetic future order
+OFT-F0056,BUY-0003,Jeans,16627,2026-12-02,2027-04-19,On Track,0,12.3,Synthetic future order
+OFT-F0057,BUY-0005,Shirt,2805,2027-02-22,2027-07-02,On Track,0,4.88,Synthetic future order
+OFT-F0058,BUY-0006,Sweatshirt,17508,2027-02-17,2027-03-27,On Track,0,17.35,Synthetic future order
+OFT-F0059,BUY-0014,Dress,1924,2027-01-25,2027-03-27,On Track,0,13.44,Synthetic future order
+OFT-F0060,BUY-0017,Dress,9265,2026-12-19,2027-02-22,On Track,0,15.17,Synthetic future order

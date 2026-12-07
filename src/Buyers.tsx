@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Plus,
@@ -293,7 +293,7 @@ export default function Buyers({ orders }: BuyersProps) {
 
           <button className="button button-primary" onClick={openCreateModal}>
             <Plus size={16} />
-            Add buyer
+            Add
           </button>
         </div>
       </div>

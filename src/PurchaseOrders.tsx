@@ -364,7 +364,7 @@ export default function PurchaseOrders() {
             <RefreshCw size={15} /> Refresh
           </button>
           <button className="button button-primary" onClick={openCreate} disabled={suppliers.length === 0 || materials.length === 0}>
-            <Plus size={16} /> Create purchase order
+            <Plus size={16} /> Add
           </button>
         </div>
       </div>

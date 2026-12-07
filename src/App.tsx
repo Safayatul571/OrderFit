@@ -2,6 +2,7 @@ import ProfilePage from "./Profile";
 import AccountSettings from "./AccountSettings";
 import DataControl from "./DataControl";
 import PasswordSecurity from "./PasswordSecurity";
+import UserManagement from "./UserManagement";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -15,9 +16,7 @@ import {
 } from "recharts";
 import {
   AlertTriangle,
-  ArrowDownRight,
   ArrowRight,
-  ArrowUpRight,
   Boxes,
   Bell,
   Search,
@@ -42,7 +41,8 @@ import {
   Users,
   X,
   Wrench,
-  RefreshCw,} from "lucide-react";
+  RefreshCw,
+} from "lucide-react";
 import Production from "./Production";
 import Planning from "./Planning";
 import InventoryTransactions from "./InventoryTransactions";
@@ -71,7 +71,8 @@ type PageKey =
   | "Profile"
   | "AccountSettings"
   | "DataControl"
-  | "PasswordSecurity";
+  | "PasswordSecurity"
+  | "User Management";
 
 type OrderStatus = "On Track" | "At Risk" | "Completed";
 type AuthUser = {
@@ -170,7 +171,12 @@ const navGroups = [
       { name: "Settings" as PageKey, icon: Settings },
     ],
   },
-];
+  {
+    label: "ADMINISTRATION",
+    items: [
+      { name: "User Management" as PageKey, icon: Users },
+    ],
+  },];
 
 function App() {
   const [page, setPage] = useState<PageKey>("Dashboard");
@@ -257,7 +263,7 @@ const [productionError, setProductionError] =
           id: `overdue-${order.id}`,
           orderId: order.id,
           title: "Order overdue",
-          message: `${order.id} Â· ${order.buyer} â€” deadline passed on ${dateLabel}`,
+          message: `${order.id} Ã‚Â· ${order.buyer} Ã¢â‚¬â€ deadline passed on ${dateLabel}`,
           severity: "critical",
           dateLabel,
         });
@@ -266,7 +272,7 @@ const [productionError, setProductionError] =
           id: `risk-${order.id}`,
           orderId: order.id,
           title: "Order at risk",
-          message: `${order.id} Â· ${order.buyer} â€” production needs attention`,
+          message: `${order.id} Ã‚Â· ${order.buyer} Ã¢â‚¬â€ production needs attention`,
           severity: "warning",
           dateLabel,
         });
@@ -275,7 +281,7 @@ const [productionError, setProductionError] =
           id: `deadline-${order.id}`,
           orderId: order.id,
           title: "Upcoming delivery deadline",
-          message: `${order.id} Â· ${order.buyer} â€” due ${dateLabel}`,
+          message: `${order.id} Ã‚Â· ${order.buyer} Ã¢â‚¬â€ due ${dateLabel}`,
           severity: "info",
           dateLabel,
         });
@@ -1435,7 +1441,7 @@ if (!currentUser) {
           </div>
 
           <nav className="side-nav">
-            {navGroups.map((group) => (
+            {navGroups.filter((group) => group.label !== "ADMINISTRATION" || currentUser?.role === "Administrator").map((group) => (
               <div className="nav-group" key={group.label}>
                 <div className="nav-label">{group.label}</div>
 
@@ -1840,7 +1846,7 @@ if (!currentUser) {
                   <>
                     <div className="roadmap-heading">
                       <div className="roadmap-title-group">
-                        <h2 className="roadmap-title">Order Completion Roadmap â€“ <select className="roadmap-order-select" aria-label="Select running order" value={selectedRoadmapOrderId || roadmapData.order.id} onChange={(event) => setSelectedRoadmapOrderId(event.target.value)}>{orders.filter((order) => order.status !== "Completed").map((order) => (<option key={order.id} value={order.id}>{order.id}</option>))}</select></h2>
+                        <h2 className="roadmap-title">Order Completion Roadmap Ã¢â‚¬â€œ <select className="roadmap-order-select" aria-label="Select running order" value={selectedRoadmapOrderId || roadmapData.order.id} onChange={(event) => setSelectedRoadmapOrderId(event.target.value)}>{orders.filter((order) => order.status !== "Completed").map((order) => (<option key={order.id} value={order.id}>{order.id}</option>))}</select></h2>
                         <span className={`roadmap-status-badge ${roadmapData.order.status === "At Risk" ? "at-risk" : "on-track"}`}>
                           {roadmapData.order.status}
                         </span>
@@ -1900,7 +1906,7 @@ if (!currentUser) {
                               ) : isCurrent ? (
                                 <Factory size={17} />
                               ) : step.name === "Shipment" ? (
-                                <span className="roadmap-flag">âš‘</span>
+                                <span className="roadmap-flag">Ã¢Å¡â€˜</span>
                               ) : null}
                             </div>
 
@@ -1913,7 +1919,7 @@ if (!currentUser) {
                             <div className="roadmap-step-status">
   {isMaterial ? (
     roadmapData.materialReadiness.status === "ready" ? (
-      <span className="roadmap-done-label">✓ Ready</span>
+      <span className="roadmap-done-label">âœ“ Ready</span>
     ) : roadmapData.materialReadiness.status === "shortage" ? (
       "Shortage"
     ) : roadmapData.materialReadiness.status === "checking" ? (
@@ -1928,7 +1934,7 @@ if (!currentUser) {
       "Pending"
     )
   ) : isDone ? (
-    <span className="roadmap-done-label">✓ Done</span>
+    <span className="roadmap-done-label">âœ“ Done</span>
   ) : isCurrent ? (
     <>
       <span>In Progress</span>
@@ -2276,7 +2282,7 @@ if (!currentUser) {
 
           <div className="deadline-details">
             <strong>{order.buyer}</strong>
-            <span>{order.id} Ãƒâ€šÃ‚Â· {order.product}</span>
+            <span>{order.id} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {order.product}</span>
             <small>{order.quantity}</small>
           </div>
 
@@ -2538,7 +2544,7 @@ if (!currentUser) {
                         <div className="attention-copy">
                           <strong>Order delivery at risk</strong>
                           <span>
-                            {order.buyer} Ãƒâ€šÃ‚Â· {order.id}
+                            {order.buyer} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {order.id}
                           </span>
                           <small>{order.due}</small>
                         </div>
@@ -2592,7 +2598,9 @@ if (!currentUser) {
             <Reports />
           ) : page === "Inventory" ? (
             <InventoryTransactions />
-          ) : page === "DataControl" ? (
+          ) : page === "User Management" ? (
+  <UserManagement currentUserId={currentUser.id} />
+) : page === "DataControl" ? (
   <DataControl />
 ) : page === "Profile" ? (
   <ProfilePage
@@ -2615,7 +2623,18 @@ if (!currentUser) {
                 )}
               </div>
 
-              <h2>{page} workspace</h2>
+              <div className="module-page-heading">
+                <h2>{page} workspace</h2>
+                {page === "Orders" && (
+                  <button
+                    className="button button-primary"
+                    onClick={openCreateModal}
+                  >
+                    <Plus size={16} />
+                    Add
+                  </button>
+                )}
+              </div>
 
               <p>
                 {page === "Orders"
@@ -2655,13 +2674,7 @@ if (!currentUser) {
                         <kbd>Search</kbd>
                       </div>
 
-                    <button
-                      className="button button-primary"
-                      onClick={openCreateModal}
-                    >
-                      <Plus size={16} />
-                      New order
-                    </button>
+
                   </div>
 
                   {databaseLoading ? (
@@ -2706,7 +2719,7 @@ if (!currentUser) {
 
           <footer className="footer">
             <span>
-              Ã‚Â© 2026 OrderFit. Manufacturing operations, made clearer.
+              Ãƒâ€šÃ‚Â© 2026 OrderFit. Manufacturing operations, made clearer.
             </span>
 
             <span>
@@ -2714,7 +2727,7 @@ if (!currentUser) {
               {databaseError
                 ? "Database connection issue"
                 : "Local workspace"}
-              <span className="footer-separator"> Ã‚Â· </span>
+              <span className="footer-separator"> Ãƒâ€šÃ‚Â· </span>
               SQLite
             </span>
           </footer>
@@ -3175,37 +3188,24 @@ function MetricCard({
   tone: string;
 }) {
   return (
-    <section className={`metric-card metric-card-${tone}`}>
-      <div className="metric-top">
-        <span>{label}</span>
-        <div className={`metric-icon ${tone}`}>{icon}</div>
+    <section
+      className={`metric-card metric-card-${tone}`}
+      aria-label={`${label}: ${value}${unit ? ` ${unit}` : ""}. ${change}. ${detail}. ${positive ? "Positive" : "Needs attention"}`}
+    >
+      <div className={`metric-icon metric-icon-circle ${tone}`}>
+        {icon}
       </div>
 
-      <div className="metric-value">
-        {value}
-        <small>{unit}</small>
-      </div>
-
-      <div className="metric-bottom">
-        <span
-          className={`metric-change ${
-            positive ? "positive" : "negative"
-          }`}
-        >
-          {positive ? (
-            <ArrowUpRight size={14} />
-          ) : (
-            <ArrowDownRight size={14} />
-          )}
-          {change}
-        </span>
-
-        <span>{detail}</span>
+      <div className="metric-card-content">
+        <span className="metric-card-label">{label}</span>
+        <div className="metric-value">
+          {value}
+          {unit && <small>{unit}</small>}
+        </div>
       </div>
     </section>
   );
 }
-
 function OrderTable({
   orders,
   compact = false,
@@ -3333,6 +3333,7 @@ function OrderTable({
 }
 
 export default App;
+
 
 
 

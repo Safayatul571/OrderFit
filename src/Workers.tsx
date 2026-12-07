@@ -266,7 +266,7 @@ export default function Workers() {
             onClick={openCreateModal}
           >
             <Plus size={16} />
-            Add worker
+            Add
           </button>
         </div>
       </div>

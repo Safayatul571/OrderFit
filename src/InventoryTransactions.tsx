@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Search,
   SlidersHorizontal,
+  Plus,
 } from "lucide-react";
 
 type Material = {
@@ -57,6 +58,7 @@ export default function InventoryTransactions({
   const [typeFilter, setTypeFilter] = useState("All");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [showTransactionForm, setShowTransactionForm] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -165,6 +167,15 @@ export default function InventoryTransactions({
             <RefreshCw size={15} className={loading ? "production-spinning" : ""} />
             Refresh data
           </button>
+          <button
+            className="button button-primary"
+            type="button"
+            onClick={() => setShowTransactionForm((current) => !current)}
+            disabled={loading || materials.length === 0}
+          >
+            <Plus size={15} />
+            Add
+          </button>
         </div>
       </div>
 
@@ -219,6 +230,7 @@ export default function InventoryTransactions({
           </div>
         )}
       </section>
+      {showTransactionForm && (
       <section className="panel inventory-transaction-panel">
         <div className="materials-list-heading">
           <div>
@@ -338,6 +350,7 @@ export default function InventoryTransactions({
           </button>
         </form>
       </section>
+      )}
 
       
 

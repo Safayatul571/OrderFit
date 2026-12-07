@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+﻿use std::collections::{HashMap, HashSet};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -20,6 +20,15 @@ struct AuthUser {
     name: String,
     email: String,
     role: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ManagedUser {
+    id: String,
+    name: String,
+    email: String,
+    role: String,
+    created_at: String,
 }
 
 // Generate a cryptographically random ID.
@@ -896,8 +905,8 @@ fn initialize_database(app: &AppHandle) -> Result<(), String> {
                 name TEXT NOT NULL,
                 email TEXT NOT NULL COLLATE NOCASE UNIQUE,
                 password_hash TEXT NOT NULL,
-                role TEXT NOT NULL DEFAULT 'User'
-                    CHECK(role IN ('Administrator', 'User')),
+                role TEXT NOT NULL DEFAULT 'Factory Manager'
+                    CHECK(role IN ('Administrator', 'Factory Manager', 'Production Manager')),
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
 
@@ -2901,7 +2910,7 @@ fn register_user(
     let role = if user_count == 0 {
         "Administrator"
     } else {
-        "User"
+        "Factory Manager"
     };
 
     transaction
@@ -3188,17 +3197,169 @@ fn get_current_user(app: AppHandle) -> Result<Option<AuthUser>, String> {
     }))
 }
 
+// List registered accounts. Only an authenticated Administrator may access this.
+#[tauri::command]
+fn list_managed_users(app: AppHandle) -> Result<Vec<ManagedUser>, String> {
+    let token = load_session_token()?
+        .ok_or_else(|| "You must be logged in.".to_string())?;
+
+    let token_hash = hash_session_token(&token);
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs() as i64;
+
+    let connection = database_connection(&app)?;
+
+    let current_role: Option<String> = connection
+        .query_row(
+            "SELECT u.role
+             FROM auth_sessions s
+             INNER JOIN users u ON u.id = s.user_id
+             WHERE s.token_hash = ?1
+               AND CAST(s.expires_at AS INTEGER) > ?2",
+            params![token_hash, now],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    if current_role.as_deref() != Some("Administrator") {
+        return Err("Only an Administrator can view user accounts.".into());
+    }
+
+    let mut statement = connection
+        .prepare(
+            "SELECT id, name, email, role, created_at
+             FROM users
+             ORDER BY created_at ASC, name COLLATE NOCASE ASC"
+        )
+        .map_err(|e| e.to_string())?;
+
+    let users = statement
+        .query_map([], |row| {
+            Ok(ManagedUser {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                email: row.get(2)?,
+                role: row.get(3)?,
+                created_at: row.get(4)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+
+    Ok(users)
+}
+
+// Change another registered account's role.
+// Authorization and last-Administrator protection are enforced in SQLite.
+#[tauri::command]
+fn update_managed_user_role(
+    app: AppHandle,
+    user_id: String,
+    role: String,
+) -> Result<ManagedUser, String> {
+    let user_id = user_id.trim().to_string();
+    let role = role.trim().to_string();
+
+    if user_id.is_empty() {
+        return Err("A valid user account is required.".into());
+    }
+
+    if role != "Factory Manager" && role != "Production Manager" {
+        return Err("Only Factory Manager and Production Manager roles can be assigned.".into());
+    }
+
+    let token = load_session_token()?
+        .ok_or_else(|| "You must be logged in.".to_string())?;
+
+    let token_hash = hash_session_token(&token);
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs() as i64;
+
+    let mut connection = database_connection(&app)?;
+
+    let transaction = connection
+        .transaction()
+        .map_err(|e| e.to_string())?;
+
+    let current_role: Option<String> = transaction
+        .query_row(
+            "SELECT u.role
+             FROM auth_sessions s
+             INNER JOIN users u ON u.id = s.user_id
+             WHERE s.token_hash = ?1
+               AND CAST(s.expires_at AS INTEGER) > ?2",
+            params![token_hash, now],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    if current_role.as_deref() != Some("Administrator") {
+        return Err("Only an Administrator can change account roles.".into());
+    }
+
+    let existing_role: Option<String> = transaction
+        .query_row(
+            "SELECT role FROM users WHERE id = ?1",
+            params![user_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    let existing_role = existing_role
+        .ok_or_else(|| "The selected user account was not found.".to_string())?;
+
+    if existing_role == "Administrator" {
+        return Err("The Administrator account is fixed and cannot be changed.".into());
+    }
+
+    transaction
+        .execute(
+            "UPDATE users SET role = ?1 WHERE id = ?2",
+            params![role, user_id],
+        )
+        .map_err(|e| e.to_string())?;
+
+    let updated_user = transaction
+        .query_row(
+            "SELECT id, name, email, role, created_at
+             FROM users
+             WHERE id = ?1",
+            params![user_id],
+            |row| {
+                Ok(ManagedUser {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    email: row.get(2)?,
+                    role: row.get(3)?,
+                    created_at: row.get(4)?,
+                })
+            },
+        )
+        .map_err(|e| e.to_string())?;
+
+    transaction.commit().map_err(|e| e.to_string())?;
+
+    Ok(updated_user)
+}
 // Update the currently authenticated user's profile.
 #[tauri::command]
 fn update_current_user_profile(
     app: AppHandle,
     name: String,
     email: String,
-    role: String,
 ) -> Result<AuthUser, String> {
     let name = name.trim().to_string();
     let email = email.trim().to_lowercase();
-    let role = role.trim().to_string();
 
     if name.len() < 2 {
         return Err("Name must contain at least 2 characters.".into());
@@ -3208,9 +3369,6 @@ fn update_current_user_profile(
         return Err("Please enter a valid email address.".into());
     }
 
-    if role != "Administrator" && role != "User" {
-        return Err("Invalid account role.".into());
-    }
 
     let token = load_session_token()?
         .ok_or_else(|| "You must be logged in.".to_string())?;
@@ -3224,7 +3382,7 @@ fn update_current_user_profile(
 
     let connection = database_connection(&app)?;
 
-    let current_user: Option<(String, String)> = connection
+    let current_user: Option<String> = connection
         .query_row(
             "SELECT u.id, u.role
              FROM auth_sessions s
@@ -3232,42 +3390,20 @@ fn update_current_user_profile(
              WHERE s.token_hash = ?1
                AND CAST(s.expires_at AS INTEGER) > ?2",
             params![token_hash, now],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| row.get(0),
         )
         .optional()
         .map_err(|e| e.to_string())?;
 
-    let (user_id, current_role) = current_user
+    let user_id = current_user
         .ok_or_else(|| "Your session is invalid or expired.".to_string())?;
-
-    if role != current_role && current_role != "Administrator" {
-        return Err(
-            "Only an Administrator can change account roles.".into()
-        );
-    }
-
-    if current_role == "Administrator" && role != "Administrator" {
-        let admin_count: i64 = connection
-            .query_row(
-                "SELECT COUNT(*) FROM users WHERE role = 'Administrator'",
-                [],
-                |row| row.get(0),
-            )
-            .map_err(|e| e.to_string())?;
-
-        if admin_count <= 1 {
-            return Err(
-                "The last Administrator cannot be demoted.".into()
-            );
-        }
-    }
 
     connection
         .execute(
             "UPDATE users
-             SET name = ?1, email = ?2, role = ?3
-             WHERE id = ?4",
-            params![name, email, role, user_id],
+             SET name = ?1, email = ?2
+             WHERE id = ?3",
+            params![name, email, user_id],
         )
         .map_err(|e| {
             if e.to_string().contains("UNIQUE constraint failed") {
@@ -3294,6 +3430,8 @@ fn update_current_user_profile(
 
     Ok(updated_user)
 }
+
+
 
 
 // Change the authenticated user's password and revoke other active sessions.
@@ -6091,7 +6229,7 @@ fn migrate_database(connection: &mut Connection) -> Result<(), String> {
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .map_err(|e| e.to_string())?;
 
-    const TARGET_VERSION: i64 = 3;
+    const TARGET_VERSION: i64 = 4;
 
     if current_version > TARGET_VERSION {
         return Err(format!(
@@ -6275,9 +6413,71 @@ fn migrate_database(connection: &mut Connection) -> Result<(), String> {
             ON consumption_rule_items(material_id);",
         )
         .map_err(|e| e.to_string())?;
+    // Version 4: expand account roles while preserving all accounts and sessions.
+    transaction
+        .execute_batch(
+            "CREATE TEMP TABLE role_migration_sessions AS
+                SELECT id, user_id, token_hash, expires_at, created_at
+                FROM auth_sessions;
+
+            DROP TABLE auth_sessions;
+
+            CREATE TABLE users_new (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                password_hash TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'Factory Manager'
+                    CHECK(role IN (
+                        'Administrator',
+                        'Factory Manager',
+                        'Production Manager'
+                    )),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            INSERT INTO users_new (id, name, email, password_hash, role, created_at)
+            SELECT
+                id,
+                name,
+                email,
+                password_hash,
+                CASE
+                    WHEN role = 'User' THEN 'Factory Manager'
+                    ELSE role
+                END,
+                created_at
+            FROM users;
+
+            DROP TABLE users;
+            ALTER TABLE users_new RENAME TO users;
+
+            CREATE TABLE auth_sessions (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                expires_at TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            INSERT INTO auth_sessions (id, user_id, token_hash, expires_at, created_at)
+            SELECT id, user_id, token_hash, expires_at, created_at
+            FROM role_migration_sessions;
+
+            DROP TABLE role_migration_sessions;
+
+            CREATE INDEX idx_auth_sessions_user
+                ON auth_sessions(user_id);
+
+            CREATE INDEX idx_auth_sessions_expiry
+                ON auth_sessions(expires_at);"
+        )
+        .map_err(|e| e.to_string())?;
+
     // Mark the migration complete only after all schema changes succeed.
     transaction
-        .execute_batch("PRAGMA user_version = 3;")
+        .execute_batch("PRAGMA user_version = 4;")
         .map_err(|e| e.to_string())?;
 
     transaction.commit().map_err(|e| e.to_string())?;
@@ -6297,6 +6497,8 @@ pub fn run() {
             register_user,
             login_user,
             get_current_user,
+            list_managed_users,
+            update_managed_user_role,
             update_current_user_profile,
             change_current_user_password,
             logout_user,
@@ -6363,6 +6565,7 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running OrderFit");
 }
+
 
 
 

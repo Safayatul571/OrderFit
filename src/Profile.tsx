@@ -1,4 +1,4 @@
-
+﻿
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -26,7 +26,6 @@ function Profile({ user, onUserUpdated }: ProfileProps) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);
-  const [role, setRole] = useState(user.role);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -41,7 +40,6 @@ function Profile({ user, onUserUpdated }: ProfileProps) {
   const handleCancel = () => {
     setName(user.name);
     setEmail(user.email);
-    setRole(user.role);
     setError("");
     setSuccess("");
     setEditing(false);
@@ -68,7 +66,6 @@ function Profile({ user, onUserUpdated }: ProfileProps) {
         {
           name: name.trim(),
           email: email.trim(),
-          role,
         }
       );
 
@@ -171,17 +168,7 @@ function Profile({ user, onUserUpdated }: ProfileProps) {
             </div>
             <div>
               <span>Account role</span>
-              {editing && user.role === "Administrator" ? (
-                <select
-                  value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                >
-                  <option value="Administrator">Administrator</option>
-                  <option value="User">User</option>
-                </select>
-              ) : (
-                <strong>{user.role}</strong>
-              )}
+              <strong>{user.role}</strong>
             </div>
           </div>
         </div>
