@@ -79,7 +79,7 @@ const today = () => {
 };
 
 const money = (value: number) =>
-  `à§³${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  `৳${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
 const emptyDraftItem = (): DraftItem => ({
   materialId: "",

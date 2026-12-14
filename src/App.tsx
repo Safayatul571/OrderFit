@@ -13,7 +13,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  LabelList,
 } from "recharts";
 import {
   AlertTriangle,
@@ -134,6 +133,68 @@ type DashboardProductBom = {
   items: DashboardProductBomItem[];
 };
 
+type GlobalSearchBuyer = {
+  id: string;
+  name: string;
+  contact_person: string;
+  email: string;
+  phone: string;
+  country: string;
+};
+
+type GlobalSearchWorker = {
+  id: string;
+  employee_code: string;
+  name: string;
+  designation: string;
+  department: string;
+};
+
+type GlobalSearchMachine = {
+  id: string;
+  machine_code: string;
+  name: string;
+  machine_type: string;
+  brand: string;
+  model: string;
+};
+
+type GlobalSearchMaterial = {
+  id: string;
+  sku: string;
+  name: string;
+  category: string;
+};
+
+type GlobalSearchSupplier = {
+  id: string;
+  name: string;
+  contact_person: string;
+  phone: string;
+  email: string;
+};
+
+type GlobalSearchPurchaseOrder = {
+  id: string;
+  po_number: string;
+  supplier_name: string;
+  status: string;
+};
+
+type GlobalSearchInventory = {
+  id: string;
+  material_name: string;
+  sku: string;
+  transaction_type: string;
+  reference: string;
+};
+
+type DashboardSearchResult = {
+  id: string;
+  title: string;
+  subtitle: string;
+  category: PageKey;
+};
 type Order = {
   id: string;
   buyer: string;
@@ -226,6 +287,15 @@ const [productionError, setProductionError] =
   const [databaseError, setDatabaseError] = useState("");
 
   const [query, setQuery] = useState("");
+  const [dashboardSearchQuery, setDashboardSearchQuery] = useState("");
+  const [dashboardSearchOpen, setDashboardSearchOpen] = useState(false);
+  const [globalSearchBuyers, setGlobalSearchBuyers] = useState<GlobalSearchBuyer[]>([]);
+  const [globalSearchWorkers, setGlobalSearchWorkers] = useState<GlobalSearchWorker[]>([]);
+  const [globalSearchMachines, setGlobalSearchMachines] = useState<GlobalSearchMachine[]>([]);
+  const [globalSearchMaterials, setGlobalSearchMaterials] = useState<GlobalSearchMaterial[]>([]);
+  const [globalSearchSuppliers, setGlobalSearchSuppliers] = useState<GlobalSearchSupplier[]>([]);
+  const [globalSearchPurchaseOrders, setGlobalSearchPurchaseOrders] = useState<GlobalSearchPurchaseOrder[]>([]);
+  const [globalSearchInventory, setGlobalSearchInventory] = useState<GlobalSearchInventory[]>([]);
   const [trendDays, setTrendDays] = useState<7 | 14 | 30>(7);
   const [filter, setFilter] = useState("All orders");
 
@@ -270,7 +340,7 @@ const [productionError, setProductionError] =
           id: `overdue-${order.id}`,
           orderId: order.id,
           title: "Order overdue",
-          message: `${order.id} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${order.buyer} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â deadline passed on ${dateLabel}`,
+          message: `${order.id} ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${order.buyer} ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â deadline passed on ${dateLabel}`,
           severity: "critical",
           dateLabel,
         });
@@ -279,7 +349,7 @@ const [productionError, setProductionError] =
           id: `risk-${order.id}`,
           orderId: order.id,
           title: "Order at risk",
-          message: `${order.id} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${order.buyer} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â production needs attention`,
+          message: `${order.id} ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${order.buyer} ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â production needs attention`,
           severity: "warning",
           dateLabel,
         });
@@ -288,7 +358,7 @@ const [productionError, setProductionError] =
           id: `deadline-${order.id}`,
           orderId: order.id,
           title: "Upcoming delivery deadline",
-          message: `${order.id} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${order.buyer} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â due ${dateLabel}`,
+          message: `${order.id} ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${order.buyer} ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â due ${dateLabel}`,
           severity: "info",
           dateLabel,
         });
@@ -651,6 +721,31 @@ const loadDashboardResources = async () => {
   }
 };
 
+  const loadGlobalSearchData = async () => {
+    const results = await Promise.allSettled([
+      invoke<GlobalSearchBuyer[]>("list_buyers"),
+      invoke<GlobalSearchWorker[]>("list_workers"),
+      invoke<GlobalSearchMachine[]>("list_machines"),
+      invoke<GlobalSearchMaterial[]>("list_materials"),
+      invoke<GlobalSearchSupplier[]>("list_suppliers"),
+      invoke<GlobalSearchPurchaseOrder[]>("list_purchase_orders"),
+      invoke<GlobalSearchInventory[]>("list_inventory_transactions"),
+    ]);
+
+    if (results[0].status === "fulfilled") setGlobalSearchBuyers(results[0].value);
+    if (results[1].status === "fulfilled") setGlobalSearchWorkers(results[1].value);
+    if (results[2].status === "fulfilled") setGlobalSearchMachines(results[2].value);
+    if (results[3].status === "fulfilled") setGlobalSearchMaterials(results[3].value);
+    if (results[4].status === "fulfilled") setGlobalSearchSuppliers(results[4].value);
+    if (results[5].status === "fulfilled") setGlobalSearchPurchaseOrders(results[5].value);
+    if (results[6].status === "fulfilled") setGlobalSearchInventory(results[6].value);
+
+    results.forEach((result, index) => {
+      if (result.status === "rejected") {
+        console.error("Global search dataset load failed:", index, result.reason);
+      }
+    });
+  };
   useEffect(() => {
   if (currentUser) {
     void loadOrders();
@@ -666,6 +761,7 @@ const loadDashboardResources = async () => {
 useEffect(() => {
   if (currentUser && page === "Dashboard") {
     void loadDashboardResources();
+    void loadGlobalSearchData();
   }
 }, [page, currentUser]);
 
@@ -677,12 +773,119 @@ useEffect(() => {
       if (page === "Dashboard") {
         void loadProductionEntries();
         void loadDashboardResources();
+    void loadGlobalSearchData();
       }
     };
 
     window.addEventListener("orderfit:data-reset", handleDataReset);
     return () => window.removeEventListener("orderfit:data-reset", handleDataReset);
   }, [currentUser, page]);
+  const dashboardSearchResults = useMemo<DashboardSearchResult[]>(() => {
+    const term = dashboardSearchQuery.trim().toLowerCase();
+    if (!term) return [];
+
+    const results: DashboardSearchResult[] = [];
+
+    const addResults = (
+      records: Array<{ id: string; title: string; subtitle: string; searchText: string; category: PageKey }>
+    ) => {
+      records.forEach((record) => {
+        if (record.searchText.toLowerCase().includes(term)) {
+          results.push({
+            id: record.id,
+            title: record.title,
+            subtitle: record.subtitle,
+            category: record.category,
+          });
+        }
+      });
+    };
+
+    addResults(orders.map((item) => ({
+      id: `order:${item.id}`,
+      title: item.id,
+      subtitle: `${item.buyer} • ${item.product}`,
+      searchText: `${item.id} ${item.buyer} ${item.product}`,
+      category: "Orders",
+    })));
+
+    addResults(globalSearchBuyers.map((item) => ({
+      id: `buyer:${item.id}`,
+      title: item.name,
+      subtitle: `${item.contact_person} • ${item.email}`,
+      searchText: `${item.name} ${item.contact_person} ${item.email} ${item.phone} ${item.country}`,
+      category: "Buyers",
+    })));
+
+    addResults(globalSearchWorkers.map((item) => ({
+      id: `worker:${item.id}`,
+      title: item.name,
+      subtitle: `${item.employee_code} • ${item.designation}`,
+      searchText: `${item.name} ${item.employee_code} ${item.department} ${item.designation}`,
+      category: "Workers",
+    })));
+
+    addResults(globalSearchMachines.map((item) => ({
+      id: `machine:${item.id}`,
+      title: item.name,
+      subtitle: `${item.machine_code} • ${item.machine_type}`,
+      searchText: `${item.name} ${item.machine_code} ${item.machine_type} ${item.brand} ${item.model}`,
+      category: "Machines",
+    })));
+
+    addResults(globalSearchMaterials.map((item) => ({
+      id: `material:${item.id}`,
+      title: item.name,
+      subtitle: `${item.sku} • ${item.category}`,
+      searchText: `${item.name} ${item.sku} ${item.category}`,
+      category: "Inventory",
+    })));
+
+    addResults(globalSearchSuppliers.map((item) => ({
+      id: `supplier:${item.id}`,
+      title: item.name,
+      subtitle: `${item.contact_person} • ${item.phone}`,
+      searchText: `${item.name} ${item.contact_person} ${item.email} ${item.phone}`,
+      category: "Suppliers",
+    })));
+
+    addResults(globalSearchPurchaseOrders.map((item) => ({
+      id: `purchase-order:${item.id}`,
+      title: item.po_number,
+      subtitle: `${item.supplier_name} • ${item.status}`,
+      searchText: `${item.po_number} ${item.supplier_name} ${item.status}`,
+      category: "Purchase Orders",
+    })));
+
+    addResults(globalSearchInventory.map((item) => ({
+      id: `inventory:${item.id}`,
+      title: item.material_name,
+      subtitle: `${item.sku} • ${item.transaction_type}`,
+      searchText: `${item.material_name} ${item.sku} ${item.transaction_type} ${item.reference}`,
+      category: "Inventory",
+    })));
+
+    addResults(productionEntries.map((item) => ({
+      id: `production:${item.id}`,
+      title: item.order_id,
+      subtitle: `${item.stage} • ${item.production_date}`,
+      searchText: `${item.order_id} ${item.stage} ${item.notes}`,
+      category: "Production",
+    })));
+
+    return results.slice(0, 12);
+  }, [
+    dashboardSearchQuery,
+    orders,
+    globalSearchBuyers,
+    globalSearchWorkers,
+    globalSearchMachines,
+    globalSearchMaterials,
+    globalSearchSuppliers,
+    globalSearchPurchaseOrders,
+    globalSearchInventory,
+    productionEntries,
+  ]);
   // Search and filter.
   const filteredOrders = useMemo(() => {
     const searchTerm = query.trim().toLowerCase();
@@ -1276,7 +1479,7 @@ if (!currentUser) {
   return (
     <div className="app-shell">
       <div className="auth-screen">
-        <div className="auth-card">
+<div className="auth-card">
           <div className="auth-brand">
             <div className="brand-mark auth-brand-mark">
   <img src="/orderfit-logo.png" alt="OrderFit logo" />
@@ -1696,18 +1899,73 @@ if (!currentUser) {
     )}
   </div>
 
-  <div className="dashboard-search">
-    <Search size={17} />
-    <input
-      type="search"
-      value={query}
-      onChange={(event) => setQuery(event.target.value)}
-      placeholder="Search orders, buyers, products..."
-      aria-label="Search orders"
-    />
-    <kbd>Search</kbd>
-  </div>
+  <div className="dashboard-search-wrapper">
+    <div className="dashboard-search">
+      <Search size={17} />
+      <input
+        type="search"
+        value={dashboardSearchQuery}
+        onChange={(event) => {
+          setDashboardSearchQuery(event.target.value);
+          setDashboardSearchOpen(true);
+        }}
+        onFocus={() => setDashboardSearchOpen(true)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            setDashboardSearchOpen(false);
+          }
+        }}
+        placeholder="Search orders, buyers, workers, machines..."
+        aria-label="Search all OrderFit records"
+        aria-expanded={dashboardSearchOpen}
+        aria-controls="dashboard-search-results"
+      />
+      {dashboardSearchQuery.trim() && (
+        <button
+          type="button"
+          className="dashboard-search-clear"
+          aria-label="Clear search"
+          onClick={() => {
+            setDashboardSearchQuery("");
+            setDashboardSearchOpen(true);
+          }}
+        >
+          ×
+        </button>
+      )}
+    </div>
 
+    {dashboardSearchOpen && dashboardSearchQuery.trim() && (
+      <div className="dashboard-search-results" id="dashboard-search-results">
+        {dashboardSearchResults.length > 0 ? (
+          dashboardSearchResults.map((result) => (
+            <button
+              type="button"
+              className="dashboard-search-result"
+              key={result.id}
+              onClick={() => {
+                setPage(result.category);
+                setDashboardSearchOpen(false);
+                setDashboardSearchQuery("");
+              }}
+            >
+              <span className="dashboard-search-result-info">
+                <strong>{result.title}</strong>
+                <small>{result.subtitle}</small>
+              </span>
+              <span className="dashboard-search-result-category">
+                {result.category}
+              </span>
+            </button>
+          ))
+        ) : (
+          <div className="dashboard-search-empty">
+            No matching records found.
+          </div>
+        )}
+      </div>
+    )}
+  </div>
   <div className="notification-container">
   <button
     type="button"
@@ -1893,12 +2151,6 @@ if (!currentUser) {
             radius={[4, 4, 0, 0]}
             maxBarSize={42}
           >
-            <LabelList
-              dataKey="quantity"
-              position="top"
-              fill="#526273"
-              fontSize={11}
-            />
           </Bar>
         </BarChart>
       </ResponsiveContainer>
@@ -2298,21 +2550,6 @@ if (!currentUser) {
               )}
             </section>
           )}
-
-          <footer className="footer">
-            <span>
-              ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â© 2026 OrderFit. Manufacturing operations, made clearer.
-            </span>
-
-            <span>
-              <span className="footer-status" />
-              {databaseError
-                ? "Database connection issue"
-                : "Local workspace"}
-              <span className="footer-separator"> ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· </span>
-              SQLite
-            </span>
-          </footer>
         </div>
       </main>
 
