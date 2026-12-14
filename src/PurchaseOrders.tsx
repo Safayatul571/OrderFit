@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+﻿import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Plus, Search, RefreshCw, AlertTriangle, CheckCircle2, X,
@@ -79,7 +79,7 @@ const today = () => {
 };
 
 const money = (value: number) =>
-  `৳${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  `à§³${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
 const emptyDraftItem = (): DraftItem => ({
   materialId: "",
@@ -148,6 +148,7 @@ export default function PurchaseOrders() {
       setOrders(orderResult);
       setSuppliers(supplierResult);
       setMaterials(materialResult);
+
 
       const nextId =
         preferredId ||
@@ -460,7 +461,7 @@ export default function PurchaseOrders() {
                     <td><strong className="order-id">{order.po_number}</strong></td>
                     <td><strong>{order.supplier_name}</strong></td>
                     <td>{order.order_date}</td>
-                    <td>{order.expected_delivery_date || "—"}</td>
+                    <td>{order.expected_delivery_date || "â€”"}</td>
                     <td><strong>{money(order.total_amount)}</strong></td>
                     <td><span className={`po-status ${statusClass(order.status)}`}>{order.status}</span></td>
                     <td>
@@ -483,7 +484,7 @@ export default function PurchaseOrders() {
             <div>
               <span className="modal-kicker">PURCHASE ORDER DETAILS</span>
               <h2>{selectedOrder.po_number}</h2>
-              <p>{selectedOrder.supplier_name} · Ordered {selectedOrder.order_date}</p>
+              <p>{selectedOrder.supplier_name} Â· Ordered {selectedOrder.order_date}</p>
             </div>
             <span className={`po-status ${statusClass(selectedOrder.status)}`}>{selectedOrder.status}</span>
           </div>
@@ -531,7 +532,7 @@ export default function PurchaseOrders() {
                           <button className="button button-secondary po-receive-button" onClick={() => openReceive(item)}>
                             <ArrowDownToLine size={13} /> Receive
                           </button>
-                        ) : <span className="po-complete-label">{remaining === 0 ? "Complete" : "—"}</span>}
+                        ) : <span className="po-complete-label">{remaining === 0 ? "Complete" : "â€”"}</span>}
                       </td>
                     </tr>
                   );
@@ -558,7 +559,7 @@ export default function PurchaseOrders() {
                     <td><strong>{receipt.material_name}</strong></td>
                     <td><strong className="success-text">+{receipt.quantity_received.toLocaleString()}</strong></td>
                     <td><span className="po-inventory-ref">{receipt.inventory_transaction_id}</span></td>
-                    <td>{receipt.notes || "—"}</td>
+                    <td>{receipt.notes || "â€”"}</td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -639,7 +640,7 @@ export default function PurchaseOrders() {
         }}>
           <form className="create-modal materials-modal po-receive-modal" onSubmit={receiveMaterial}>
             <div className="modal-heading">
-              <div><span className="modal-kicker">MATERIAL RECEIVING</span><h2>Receive material</h2><p>{receivingItem.material_name} · {receivingItem.sku}</p></div>
+              <div><span className="modal-kicker">MATERIAL RECEIVING</span><h2>Receive material</h2><p>{receivingItem.material_name} Â· {receivingItem.sku}</p></div>
               <button type="button" className="icon-button" onClick={() => setReceivingItem(null)} disabled={saving}><X size={18} /></button>
             </div>
             <div className="po-receive-summary">

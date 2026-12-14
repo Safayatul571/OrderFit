@@ -1,17 +1,16 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+﻿import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Plus,
   Search,
+  Filter,
   Pencil,
   Trash2,
-  Users,
   RefreshCw,
   X,
   CheckCircle2,
   AlertTriangle,
   UserRound,
-  ShieldCheck,
 } from "lucide-react";
 
 type Worker = {
@@ -51,7 +50,8 @@ export default function Workers() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<WorkerStatus>("All");
+  const [selectedStatuses, setSelectedStatuses] = useState<WorkerStatus[]>([]);
+  const [selectedDepartments, setSelectedDepartments] = useState<string[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Worker | null>(null);
   const [form, setForm] = useState(emptyForm);
@@ -74,6 +74,14 @@ export default function Workers() {
     void loadWorkers();
   }, []);
 
+  const departmentOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(workers.map((worker) => worker.department.trim()).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b)),
+    [workers]
+  );
+
   const filteredWorkers = useMemo(() => {
     const search = query.trim().toLowerCase();
 
@@ -95,25 +103,32 @@ export default function Workers() {
       ].some((value) => (value || "").toLowerCase().includes(search));
 
       const matchesStatus =
-        statusFilter === "All" || worker.status === statusFilter;
+        selectedStatuses.length === 0 || selectedStatuses.includes(worker.status as WorkerStatus);
 
-      return matchesSearch && matchesStatus;
+      const matchesDepartment =
+        selectedDepartments.length === 0 || selectedDepartments.includes(worker.department.trim());
+
+      return matchesSearch && matchesStatus && matchesDepartment;
     });
-  }, [workers, query, statusFilter]);
+  }, [workers, query, selectedStatuses, selectedDepartments]);
 
-  const activeCount = workers.filter((worker) => worker.status === "Active").length;
-  const inactiveCount = workers.filter((worker) => worker.status === "Inactive").length;
-  const leaveCount = workers.filter((worker) => worker.status === "On Leave").length;
+  const activeFilterCount = selectedStatuses.length + selectedDepartments.length;
 
-  const departmentStats = useMemo(() => {
-    const counts = workers.reduce<Record<string, number>>((result, worker) => {
-      const department = worker.department.trim() || "Unassigned";
-      result[department] = (result[department] || 0) + 1;
-      return result;
-    }, {});
+  const toggleStatusFilter = (status: WorkerStatus) => {
+    setSelectedStatuses((current) =>
+      current.includes(status)
+        ? current.filter((item) => item !== status)
+        : [...current, status]
+    );
+  };
 
-    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [workers]);
+  const toggleDepartmentFilter = (department: string) => {
+    setSelectedDepartments((current) =>
+      current.includes(department)
+        ? current.filter((item) => item !== department)
+        : [...current, department]
+    );
+  };
 
   const openCreateModal = () => {
     setEditing(null);
@@ -163,7 +178,7 @@ export default function Workers() {
       const normalizedPhone = phone.replace(/[\s\-()+]/g, "");
 
       if (!/^\d{7,15}$/.test(normalizedPhone)) {
-        setError("Enter a valid phone number (7â€“15 digits).");
+        setError("Enter a valid phone number (7Ã¢â‚¬â€œ15 digits).");
         return;
       }
     }
@@ -244,12 +259,6 @@ export default function Workers() {
   return (
     <div className="materials-module workers-module">
       <div className="materials-header">
-        <div>
-          <h2>Workforce overview</h2>
-          <p>
-            Manage employee records, departments, skills and workforce status.
-          </p>
-        </div>
 
         <div className="materials-header-actions">
           <button
@@ -314,18 +323,62 @@ export default function Workers() {
             />
           </div>
 
-          <select
-            className="workers-status-filter"
-            value={statusFilter}
-            onChange={(event) =>
-              setStatusFilter(event.target.value as WorkerStatus)
-            }
-          >
-            <option value="All">All statuses</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
-            <option value="On Leave">On Leave</option>
-          </select>
+          <details className="workers-filter-dropdown">
+            <summary className="workers-filter-trigger">
+              <Filter size={16} />
+              Filter
+              {activeFilterCount > 0 && (
+                <span className="workers-filter-count">{activeFilterCount}</span>
+              )}
+            </summary>
+
+            <div className="workers-filter-panel">
+              <div className="workers-filter-section">
+                <span className="workers-filter-heading">Status</span>
+                {(["Active", "Inactive", "On Leave"] as WorkerStatus[]).map((status) => (
+                  <label className="workers-filter-option" key={status}>
+                    <input
+                      type="checkbox"
+                      checked={selectedStatuses.includes(status)}
+                      onChange={() => toggleStatusFilter(status)}
+                    />
+                    <span>{status}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div className="workers-filter-divider" />
+
+              <div className="workers-filter-section">
+                <span className="workers-filter-heading">Department</span>
+                {departmentOptions.length === 0 ? (
+                  <p className="workers-filter-empty">No departments available.</p>
+                ) : (
+                  departmentOptions.map((department) => (
+                    <label className="workers-filter-option" key={department}>
+                      <input
+                        type="checkbox"
+                        checked={selectedDepartments.includes(department)}
+                        onChange={() => toggleDepartmentFilter(department)}
+                      />
+                      <span>{department}</span>
+                    </label>
+                  ))
+                )}
+              </div>
+
+              <button
+                type="button"
+                className="workers-filter-reset"
+                onClick={() => {
+                  setSelectedStatuses([]);
+                  setSelectedDepartments([]);
+                }}
+              >
+                Reset filters
+              </button>
+            </div>
+          </details>
         </div>
 
         {loading ? (
@@ -374,21 +427,21 @@ export default function Workers() {
 
                       <td>
                         <div className="workers-detail-cell">
-                          <strong>{worker.designation || "Ã¢â‚¬â€"}</strong>
+                          <strong>{worker.designation || "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"}</strong>
                           <small>{worker.department || "No department"}</small>
                         </div>
                       </td>
 
-                      <td>{worker.phone || "Ã¢â‚¬â€"}</td>
+                      <td>{worker.phone || "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"}</td>
 
-                      <td>{worker.joining_date || "Ã¢â‚¬â€"}</td>
+                      <td>{worker.joining_date || "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"}</td>
 
                       <td>
                         <span
                           className="workers-skills-cell"
                           title={worker.skills}
                         >
-                          {worker.skills || "Ã¢â‚¬â€"}
+                          {worker.skills || "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"}
                         </span>
                       </td>
 
@@ -431,108 +484,6 @@ export default function Workers() {
         )}
       </section>
 
-      <section className="workers-insights-grid">
-        <article className="panel workers-insight-panel">
-          <div className="workers-insight-heading">
-            <div>
-              <h2>Department distribution</h2>
-              <p>Workforce allocation across departments.</p>
-            </div>
-            <span className="workers-insight-icon">
-              <Users size={18} />
-            </span>
-          </div>
-
-          {departmentStats.length === 0 ? (
-            <div className="workers-insight-empty">
-              Add employees with department details to see the distribution.
-            </div>
-          ) : (
-            <div className="workers-department-list">
-              {departmentStats.slice(0, 6).map(([department, count]) => (
-                <div className="workers-department-item" key={department}>
-                  <div className="workers-insight-label">
-                    <strong>{department}</strong>
-                    <span>{count} {count === 1 ? "worker" : "workers"}</span>
-                  </div>
-                  <div className="workers-progress-track">
-                    <div
-                      className="workers-progress-fill department-fill"
-                      style={{
-                        width: `${(count / workers.length) * 100}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </article>
-
-        <article className="panel workers-insight-panel">
-          <div className="workers-insight-heading">
-            <div>
-              <h2>Workforce status</h2>
-              <p>Current employee status breakdown.</p>
-            </div>
-            <span className="workers-insight-icon status-icon">
-              <ShieldCheck size={18} />
-            </span>
-          </div>
-
-          {workers.length === 0 ? (
-            <div className="workers-insight-empty">
-              Workforce status information will appear when employees are added.
-            </div>
-          ) : (
-            <div className="workers-status-list">
-              <div className="workers-status-item">
-                <div className="workers-insight-label">
-                  <span><i className="status-dot active-dot" /> Active</span>
-                  <strong>{activeCount} ({Math.round((activeCount / workers.length) * 100)}%)</strong>
-                </div>
-                <div className="workers-progress-track">
-                  <div
-                    className="workers-progress-fill active-fill"
-                    style={{ width: `${(activeCount / workers.length) * 100}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="workers-status-item">
-                <div className="workers-insight-label">
-                  <span><i className="status-dot leave-dot" /> On Leave</span>
-                  <strong>{leaveCount} ({Math.round((leaveCount / workers.length) * 100)}%)</strong>
-                </div>
-                <div className="workers-progress-track">
-                  <div
-                    className="workers-progress-fill leave-fill"
-                    style={{ width: `${(leaveCount / workers.length) * 100}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="workers-status-item">
-                <div className="workers-insight-label">
-                  <span><i className="status-dot inactive-dot" /> Inactive</span>
-                  <strong>{inactiveCount} ({Math.round((inactiveCount / workers.length) * 100)}%)</strong>
-                </div>
-                <div className="workers-progress-track">
-                  <div
-                    className="workers-progress-fill inactive-fill"
-                    style={{ width: `${(inactiveCount / workers.length) * 100}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="workers-status-total">
-            <span>Total registered workforce</span>
-            <strong>{workers.length}</strong>
-          </div>
-        </article>
-      </section>
 
       {showModal && (
         <div

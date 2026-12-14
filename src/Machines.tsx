@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+﻿import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  Plus, Search, Pencil, Trash2, Wrench, RefreshCw, X,
+  Plus, Search, Pencil, Trash2, Wrench, RefreshCw, X, Filter,
   CheckCircle2, AlertTriangle,
   ClipboardList, History,
 } from "lucide-react";
@@ -67,7 +67,7 @@ const emptyMaintenanceForm = {
   notes: "",
 };
 
-type MachineFilter = "All" | "Active" | "Idle" | "Maintenance" | "Inactive";
+type MachineFilter = "Active" | "Idle" | "Maintenance" | "Inactive";
 
 export default function Machines() {
   const [machines, setMachines] = useState<Machine[]>([]);
@@ -76,7 +76,8 @@ export default function Machines() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<MachineFilter>("All");
+  const [selectedStatuses, setSelectedStatuses] = useState<MachineFilter[]>([]);
+  const [selectedDepartments, setSelectedDepartments] = useState<string[]>([]);
 
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Machine | null>(null);
@@ -107,6 +108,30 @@ export default function Machines() {
     void loadMachines();
   }, []);
 
+  const departments = useMemo(
+    () => [...new Set(machines.map((machine) => machine.department.trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b)),
+    [machines]
+  );
+
+  const toggleStatusFilter = (status: MachineFilter) => {
+    setSelectedStatuses((current) =>
+      current.includes(status)
+        ? current.filter((item) => item !== status)
+        : [...current, status]
+    );
+  };
+
+  const toggleDepartmentFilter = (department: string) => {
+    setSelectedDepartments((current) =>
+      current.includes(department)
+        ? current.filter((item) => item !== department)
+        : [...current, department]
+    );
+  };
+
+  const activeFilterCount = selectedStatuses.length + selectedDepartments.length;
+
   const filteredMachines = useMemo(() => {
     const search = query.trim().toLowerCase();
 
@@ -121,15 +146,17 @@ export default function Machines() {
         machine.location,
       ].some((value) => value.toLowerCase().includes(search));
 
-      const matchesFilter = filter === "All" || machine.status === filter;
-      return matchesSearch && matchesFilter;
-    });
-  }, [machines, query, filter]);
+      const matchesStatus =
+        selectedStatuses.length === 0 ||
+        selectedStatuses.includes(machine.status as MachineFilter);
 
-  const activeCount = machines.filter((m) => m.status === "Active").length;
-  const idleCount = machines.filter((m) => m.status === "Idle").length;
-  const maintenanceCount = machines.filter((m) => m.status === "Maintenance").length;
-  const inactiveCount = machines.filter((m) => m.status === "Inactive").length;
+      const matchesDepartment =
+        selectedDepartments.length === 0 ||
+        selectedDepartments.includes(machine.department);
+
+      return matchesSearch && matchesStatus && matchesDepartment;
+    });
+  }, [machines, query, selectedStatuses, selectedDepartments]);
 
   const updateForm = (field: keyof typeof emptyForm, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -342,8 +369,6 @@ export default function Machines() {
     <div className="materials-module machines-module">
       <div className="materials-header">
         <div>
-          <h2>Machine overview</h2>
-          <p>Manage factory equipment, machine availability and maintenance history.</p>
         </div>
 
         <div className="materials-header-actions">
@@ -391,13 +416,62 @@ export default function Machines() {
             />
           </div>
 
-          <select value={filter} onChange={(event) => setFilter(event.target.value as MachineFilter)}>
-            <option value="All">All statuses</option>
-            <option value="Active">Active</option>
-            <option value="Idle">Idle</option>
-            <option value="Maintenance">Maintenance</option>
-            <option value="Inactive">Inactive</option>
-          </select>
+          <details className="workers-filter-dropdown">
+            <summary className="workers-filter-trigger">
+              <Filter size={16} />
+              Filter
+              {activeFilterCount > 0 && (
+                <span className="workers-filter-count">{activeFilterCount}</span>
+              )}
+            </summary>
+
+            <div className="workers-filter-panel">
+              <div className="workers-filter-section">
+                <span className="workers-filter-heading">Status</span>
+                {(["Active", "Idle", "Maintenance", "Inactive"] as MachineFilter[]).map((status) => (
+                  <label className="workers-filter-option" key={status}>
+                    <input
+                      type="checkbox"
+                      checked={selectedStatuses.includes(status)}
+                      onChange={() => toggleStatusFilter(status)}
+                    />
+                    <span>{status}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div className="workers-filter-divider" />
+
+              <div className="workers-filter-section">
+                <span className="workers-filter-heading">Department</span>
+                {departments.length > 0 ? (
+                  departments.map((department) => (
+                    <label className="workers-filter-option" key={department}>
+                      <input
+                        type="checkbox"
+                        checked={selectedDepartments.includes(department)}
+                        onChange={() => toggleDepartmentFilter(department)}
+                      />
+                      <span>{department}</span>
+                    </label>
+                  ))
+                ) : (
+                  <span className="workers-filter-empty">No departments available</span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                className="workers-filter-reset"
+                onClick={() => {
+                  setSelectedStatuses([]);
+                  setSelectedDepartments([]);
+                }}
+              >
+                Reset filters
+              </button>
+            </div>
+          </details>
         </div>
 
         {loading ? (
@@ -443,10 +517,10 @@ export default function Machines() {
                       <td>
                         <div className="machines-detail-cell">
                           <strong>{machine.machine_type}</strong>
-                          <small>{[machine.brand, machine.model].filter(Boolean).join(" Ã‚Â· ") || "Ã¢â‚¬â€"}</small>
+                          <small>{[machine.brand, machine.model].filter(Boolean).join(" Ãƒâ€šÃ‚Â· ") || "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"}</small>
                         </div>
                       </td>
-                      <td>{machine.department || "Ã¢â‚¬â€"}</td>
+                      <td>{machine.department || "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"}</td>
                       <td>{machine.capacity_per_hour} {machine.capacity_unit}</td>
                       <td>{machine.next_maintenance_date || "Not scheduled"}</td>
                       <td>
@@ -476,57 +550,7 @@ export default function Machines() {
         )}
       </section>
 
-      <section className="machines-insights-grid">
-        <article className="panel machines-status-panel">
-          <div className="machines-status-heading">
-            <div>
-              <h2>Machine Status</h2>
-              <p>Current equipment availability and operational status.</p>
-            </div>
-            <span className="machines-status-icon"><Wrench size={18} /></span>
-          </div>
 
-          {machines.length === 0 ? (
-            <div className="machines-status-empty">Machine status information will appear when equipment is added.</div>
-          ) : (
-            <div className="machines-status-list">
-              <div className="machines-status-item">
-                <div className="machines-status-label">
-                  <span><i className="machines-status-dot active" /> Active</span>
-                  <strong>{activeCount} ({Math.round((activeCount / machines.length) * 100)}%)</strong>
-                </div>
-                <div className="machines-progress-track"><div className="machines-progress-fill active" style={{ width: `$DIL0%` }} /></div>
-              </div>
-              <div className="machines-status-item">
-                <div className="machines-status-label">
-                  <span><i className="machines-status-dot idle" /> Idle</span>
-                  <strong>{idleCount} ({Math.round((idleCount / machines.length) * 100)}%)</strong>
-                </div>
-                <div className="machines-progress-track"><div className="machines-progress-fill idle" style={{ width: `$DIL1%` }} /></div>
-              </div>
-              <div className="machines-status-item">
-                <div className="machines-status-label">
-                  <span><i className="machines-status-dot maintenance" /> Maintenance</span>
-                  <strong>{maintenanceCount} ({Math.round((maintenanceCount / machines.length) * 100)}%)</strong>
-                </div>
-                <div className="machines-progress-track"><div className="machines-progress-fill maintenance" style={{ width: `$DIL2%` }} /></div>
-              </div>
-              <div className="machines-status-item">
-                <div className="machines-status-label">
-                  <span><i className="machines-status-dot inactive" /> Inactive</span>
-                  <strong>{inactiveCount} ({Math.round((inactiveCount / machines.length) * 100)}%)</strong>
-                </div>
-                <div className="machines-progress-track"><div className="machines-progress-fill inactive" style={{ width: `$DIL3%` }} /></div>
-              </div>
-            </div>
-          )}
-
-          <div className="machines-status-total">
-            <span>Total registered machines</span>
-            <strong>{machines.length}</strong>
-          </div>
-        </article>
-      </section>
 
       {showModal && (
         <div className="modal-backdrop" onMouseDown={(event) => {
@@ -641,7 +665,7 @@ export default function Machines() {
               <div>
                 <span className="modal-kicker">EQUIPMENT SERVICE RECORD</span>
                 <h2>{maintenanceMachine.name}</h2>
-                <p>{maintenanceMachine.machine_code} Ã‚Â· {maintenanceMachine.machine_type}</p>
+                <p>{maintenanceMachine.machine_code} Ãƒâ€šÃ‚Â· {maintenanceMachine.machine_type}</p>
               </div>
               <button className="icon-button" onClick={() => setMaintenanceMachine(null)} disabled={maintenanceSaving}>
                 <X size={18} />
@@ -730,8 +754,8 @@ export default function Machines() {
                       <p>{record.description || "No description provided."}</p>
                       <small>
                         {record.performed_by ? `By ${record.performed_by}` : "Technician not specified"}
-                        {" Ã‚Â· "}Cost: {record.cost.toLocaleString()}
-                        {record.next_service_date ? ` Ã‚Â· Next: ${record.next_service_date}` : ""}
+                        {" Ãƒâ€šÃ‚Â· "}Cost: {record.cost.toLocaleString()}
+                        {record.next_service_date ? ` Ãƒâ€šÃ‚Â· Next: ${record.next_service_date}` : ""}
                       </small>
                       {record.notes && <small>{record.notes}</small>}
                     </div>

@@ -7,12 +7,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import {
   ResponsiveContainer,
-  AreaChart,
-  Area,
+  BarChart,
+  Bar,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
+  LabelList,
 } from "recharts";
 import {
   AlertTriangle,
@@ -44,7 +45,10 @@ import {
   RefreshCw,
 } from "lucide-react";
 import Production from "./Production";
-import Planning from "./Planning";
+import type { ExtractedOrderData } from "./orderImportParser";
+import ImportOrder from "./ImportOrder";
+
+
 import InventoryTransactions from "./InventoryTransactions";
 import Suppliers from "./Suppliers";
 import Buyers from "./Buyers";
@@ -65,7 +69,8 @@ type PageKey =
   | "Suppliers"
   | "Purchase Orders"
   | "Inventory"
-  | "Planning"
+
+
   | "Reports"
   | "Settings"
   | "Profile"
@@ -74,6 +79,7 @@ type PageKey =
   | "PasswordSecurity"
   | "User Management";
 
+type OrderImportStatus = "Pending" | "Accepted" | "Rejected" | "";
 type OrderStatus = "On Track" | "At Risk" | "Completed";
 type AuthUser = {
   id: string;
@@ -133,6 +139,7 @@ type Order = {
   buyer: string;
   product: string;
   quantity: string;
+  unit_price: number;
   due: string;
   progress: number;
   status: OrderStatus;
@@ -150,7 +157,8 @@ const navGroups = [
       { name: "Dashboard" as PageKey, icon: LayoutDashboard },
       { name: "Orders" as PageKey, icon: ClipboardList },
       { name: "Production" as PageKey, icon: Factory },
-      { name: "Planning" as PageKey, icon: CalendarDays },
+      
+
     ],
   },
   {
@@ -191,7 +199,6 @@ function App() {
     localStorage.setItem("orderfit-theme", theme);
   }, [theme]);
   const [orders, setOrders] = useState<Order[]>([]);
-  const [selectedRoadmapOrderId, setSelectedRoadmapOrderId] = useState<string>("");
 
   const [dashboardWorkers, setDashboardWorkers] =
     useState<DashboardWorker[]>([]);
@@ -263,7 +270,7 @@ const [productionError, setProductionError] =
           id: `overdue-${order.id}`,
           orderId: order.id,
           title: "Order overdue",
-          message: `${order.id} Ã‚Â· ${order.buyer} Ã¢â‚¬â€ deadline passed on ${dateLabel}`,
+          message: `${order.id} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${order.buyer} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â deadline passed on ${dateLabel}`,
           severity: "critical",
           dateLabel,
         });
@@ -272,7 +279,7 @@ const [productionError, setProductionError] =
           id: `risk-${order.id}`,
           orderId: order.id,
           title: "Order at risk",
-          message: `${order.id} Ã‚Â· ${order.buyer} Ã¢â‚¬â€ production needs attention`,
+          message: `${order.id} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${order.buyer} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â production needs attention`,
           severity: "warning",
           dateLabel,
         });
@@ -281,7 +288,7 @@ const [productionError, setProductionError] =
           id: `deadline-${order.id}`,
           orderId: order.id,
           title: "Upcoming delivery deadline",
-          message: `${order.id} Ã‚Â· ${order.buyer} Ã¢â‚¬â€ due ${dateLabel}`,
+          message: `${order.id} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${order.buyer} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â due ${dateLabel}`,
           severity: "info",
           dateLabel,
         });
@@ -536,6 +543,8 @@ const handleLogout = async () => {
   const [formBuyer, setFormBuyer] = useState("");
   const [formProduct, setFormProduct] = useState("");
   const [formQuantity, setFormQuantity] = useState("");
+  const [formUnitPrice, setFormUnitPrice] = useState("0");
+  const [showDraftInvoice, setShowDraftInvoice] = useState(false);
   const [formDue, setFormDue] = useState("");
   const [formProgress, setFormProgress] = useState("0");
   const [formStatus, setFormStatus] = useState<OrderStatus>("On Track");
@@ -548,6 +557,10 @@ const handleLogout = async () => {
   const [formSizeBreakdown, setFormSizeBreakdown] = useState<
     Array<{ size: string; quantity: string }>
   >([]);
+  const [showPasteMessage, setShowPasteMessage] = useState(false);
+  const [showOrderImportHistory, setShowOrderImportHistory] = useState(false);
+  const [orderImportId, setOrderImportId] = useState("");
+  const [orderImportStatus, setOrderImportStatus] = useState<OrderImportStatus>("");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -671,27 +684,109 @@ useEffect(() => {
     return () => window.removeEventListener("orderfit:data-reset", handleDataReset);
   }, [currentUser, page]);
   // Search and filter.
-  const filteredOrders = useMemo(
-    () =>
-      orders.filter((order) => {
-        const matchesQuery =
-          `${order.id} ${order.buyer} ${order.product}`
-            .toLowerCase()
-            .includes(query.toLowerCase());
+  const filteredOrders = useMemo(() => {
+    const searchTerm = query.trim().toLowerCase();
 
-        const matchesFilter =
-          filter === "All orders" || order.status === filter;
+    return orders.filter((order) => {
+      const searchableText = [
+        order.id,
+        order.buyer,
+        order.product,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
 
-        return matchesQuery && matchesFilter;
-      }),
-    [orders, query, filter]
-  );
+      const matchesQuery =
+        searchTerm === "" || searchableText.includes(searchTerm);
 
+      const matchesFilter =
+        filter === "All orders" || order.status === filter;
+
+      return matchesQuery && matchesFilter;
+    });
+  }, [orders, query, filter]);
+
+  // Print the invoice preview already displayed in the modal.
+  const printDraftInvoice = () => {
+    window.print();
+  };
+  // Populate the existing order form from an analyzed customer message.
+  const handleOrderImportChange = (
+    data: ExtractedOrderData | null,
+    importId: string,
+    status: OrderImportStatus
+  ) => {
+    setOrderImportId(importId);
+    setOrderImportStatus(status);
+
+    if (!data) return;
+
+    setFormBuyer(data.buyer || "");
+    setFormProduct(data.product || "");
+    setFormQuantity(
+      (data.quantity || "").replace(/\s*pcs$/i, "").trim()
+    );
+    setFormUnitPrice(
+      data.unit_price == null ? "" : String(data.unit_price)
+    );
+
+    const due = data.due.trim();
+    const dateParts = due.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const validIsoDate = !!dateParts && (() => {
+      const year = Number(dateParts[1]);
+      const month = Number(dateParts[2]);
+      const day = Number(dateParts[3]);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      return date.getUTCFullYear() === year
+        && date.getUTCMonth() === month - 1
+        && date.getUTCDate() === day;
+    })();
+
+    setFormDue(validIsoDate ? due : "");
+    setFormProductCategory(data.product_category || "");
+    setFormFabricType(data.fabric_type || "");
+    setFormFabricComposition(data.fabric_composition || "");
+    setFormFabricGsm(
+      data.fabric_gsm == null ? "" : String(data.fabric_gsm)
+    );
+    setFormSizeRange(data.size_range || "");
+
+    let parsedSizeBreakdown: Array<{ size: string; quantity: string }> = [];
+
+    try {
+      const parsed: unknown = JSON.parse(data.size_breakdown || "[]");
+
+      if (Array.isArray(parsed)) {
+        parsedSizeBreakdown = parsed
+          .filter(
+            (item): item is { size: string; quantity: number | string } =>
+              typeof item === "object"
+              && item !== null
+              && "size" in item
+              && "quantity" in item
+              && typeof item.size === "string"
+              && (typeof item.quantity === "number" || typeof item.quantity === "string")
+          )
+          .map((item) => ({
+            size: item.size.trim(),
+            quantity: String(item.quantity),
+          }))
+          .filter((item) => item.size && /^\d+$/.test(item.quantity));
+      }
+    } catch {
+      parsedSizeBreakdown = [];
+    }
+
+    setFormSizeBreakdown(parsedSizeBreakdown);
+  };
   // Reset form.
   const resetForm = () => {
     setFormBuyer("");
     setFormProduct("");
     setFormQuantity("");
+    setFormUnitPrice("0");
+    setShowDraftInvoice(false);
     setFormDue("");
     setFormProgress("0");
     setFormStatus("On Track");
@@ -702,6 +797,9 @@ useEffect(() => {
     setFormSizeRange("");
     setFormSizeBreakdown([]);
     setEditingOrder(null);
+    setShowPasteMessage(false);
+    setOrderImportId("");
+    setOrderImportStatus("");
   };
 
   // Open create modal.
@@ -714,12 +812,16 @@ useEffect(() => {
   // Open edit modal.
   const openEditModal = (order: Order) => {
     setEditingOrder(order);
+    setShowPasteMessage(false);
+    setOrderImportId("");
+    setOrderImportStatus("");
 
     setFormBuyer(order.buyer);
     setFormProduct(order.product);
     setFormQuantity(
       order.quantity.replace(/\s*pcs$/i, "").trim()
     );
+    setFormUnitPrice(String(order.unit_price ?? 0));
     setFormDue(
   /^\d{4}-\d{2}-\d{2}$/.test(order.due) ? order.due : ""
 );
@@ -779,7 +881,13 @@ useEffect(() => {
     const buyer = formBuyer.trim();
     const product = formProduct.trim();
     const quantityValue = Number(formQuantity);
+    const unitPriceValue = Number(formUnitPrice);
     const progressValue = Number(formProgress);
+
+    if (!Number.isFinite(unitPriceValue) || unitPriceValue < 0) {
+      setDatabaseError("Unit price must be a valid non-negative amount.");
+      return;
+    }
 
     if (!buyer || !product || !formQuantity.trim()) {
       setDatabaseError(
@@ -874,6 +982,7 @@ useEffect(() => {
           buyer,
           product,
           quantity: `${quantityValue} pcs`,
+          unitPrice: unitPriceValue,
 
       productCategory: formProductCategory.trim(),
       fabricType: formFabricType.trim(),
@@ -887,19 +996,59 @@ useEffect(() => {
         });
 
         await loadOrders();
+      } else if (orderImportId) {
+        if (orderImportStatus !== "Pending") {
+          throw new Error("Only a pending customer-message import can create an order.");
+        }
+
+        const extractedData: ExtractedOrderData = {
+          buyer,
+          product,
+          quantity: `${quantityValue} pcs`,
+          unit_price: unitPriceValue,
+          due: formDue.trim(),
+          product_category: formProductCategory.trim(),
+          fabric_type: formFabricType.trim(),
+          fabric_composition: formFabricComposition.trim(),
+          fabric_gsm: fabricGsmValue,
+          size_range: formSizeRange.trim(),
+          size_breakdown: sizeBreakdownPayload,
+        };
+
+        await invoke("update_order_import", {
+          id: orderImportId,
+          extractedData: JSON.stringify(extractedData),
+        });
+
+        await invoke<Order>("accept_order_import", {
+          importId: orderImportId,
+          buyer,
+          product,
+          quantity: `${quantityValue} pcs`,
+          unitPrice: unitPriceValue,
+          due: formDue.trim() || "To be scheduled",
+          productCategory: formProductCategory.trim(),
+          fabricType: formFabricType.trim(),
+          fabricComposition: formFabricComposition.trim(),
+          fabricGsm: fabricGsmValue,
+          sizeRange: formSizeRange.trim(),
+          sizeBreakdown: sizeBreakdownPayload,
+        });
+
+        await loadOrders();
       } else {
         // Create new order in SQLite.
         const newOrder = await invoke<Order>("create_order", {
           buyer,
           product,
           quantity: `${quantityValue} pcs`,
-
-      productCategory: formProductCategory.trim(),
-      fabricType: formFabricType.trim(),
-      fabricComposition: formFabricComposition.trim(),
-      fabricGsm: fabricGsmValue,
-      sizeRange: formSizeRange.trim(),
-      sizeBreakdown: sizeBreakdownPayload,
+          unitPrice: unitPriceValue,
+          productCategory: formProductCategory.trim(),
+          fabricType: formFabricType.trim(),
+          fabricComposition: formFabricComposition.trim(),
+          fabricGsm: fabricGsmValue,
+          sizeRange: formSizeRange.trim(),
+          sizeBreakdown: sizeBreakdownPayload,
           due: formDue.trim() || "To be scheduled",
         });
 
@@ -1001,7 +1150,7 @@ const dashboardStats = useMemo(() => {
   };
 }, [orders]);
 
-const atRiskCount = dashboardStats.atRiskCount;
+
 const productionStageData = useMemo(() => {
   const stages = ["Cutting", "Sewing", "Finishing", "QC"];
 
@@ -1015,255 +1164,97 @@ const productionStageData = useMemo(() => {
       ),
   }));
 }, [productionEntries]);
-const roadmapData = useMemo(() => {
-  const activeOrders = orders.filter(
-    (order) => order.status !== "Completed"
-  );
-
-  const sortedOrders = [...activeOrders].sort((a, b) => {
-    if (a.status === "At Risk" && b.status !== "At Risk") return -1;
-    if (b.status === "At Risk" && a.status !== "At Risk") return 1;
-
-    const dateA = new Date(a.due).getTime();
-    const dateB = new Date(b.due).getTime();
-
-    return (
-      (Number.isNaN(dateA) ? Infinity : dateA) -
-      (Number.isNaN(dateB) ? Infinity : dateB)
-    );
-  });
-
-  const order = sortedOrders.find((item) => item.id === selectedRoadmapOrderId) ?? sortedOrders[0];
-
-  if (!order) return null;
-
-  const target = Number.parseInt(
-    order.quantity.replace(/,/g, ""),
-    10
-  ) || 0;
-
-  const matchingBom = dashboardProductBoms.find(
-    (bom) =>
-      bom.product_name.trim().toLowerCase() ===
-      order.product.trim().toLowerCase()
-  );
-
-  const materialReadiness = dashboardResourcesLoading
-    ? { status: "checking" as const, shortages: [] as {
-        materialName: string; shortage: number; unit: string;
-      }[] }
-    : dashboardResourceError
-      ? { status: "unavailable" as const, shortages: [] as {
-          materialName: string; shortage: number; unit: string;
-        }[] }
-      : target <= 0
-        ? { status: "invalid-quantity" as const, shortages: [] as {
-            materialName: string; shortage: number; unit: string;
-          }[] }
-      : !matchingBom || matchingBom.items.length === 0
-        ? { status: "not-configured" as const, shortages: [] as {
-            materialName: string; shortage: number; unit: string;
-          }[] }
-        : (() => {
-            const hasInvalidBomQuantity = matchingBom.items.some(
-              (item) =>
-                !Number.isFinite(item.quantity_per_unit) ||
-                item.quantity_per_unit <= 0 ||
-                !Number.isFinite(item.current_stock)
-            );
-
-            if (hasInvalidBomQuantity) {
-              return {
-                status: "invalid-bom" as const,
-                shortages: [] as {
-                  materialName: string; shortage: number; unit: string;
-                }[],
-              };
-            }
-
-            const shortages = matchingBom.items.flatMap((item) => {
-              const required = target * item.quantity_per_unit;
-              const available = item.current_stock;
-              const shortage = Math.max(0, required - available);
-
-              return shortage > 0
-                ? [{
-                    materialName: item.material_name,
-                    shortage,
-                    unit: item.unit,
-                  }]
-                : [];
-            });
-
-            return {
-              status: shortages.length === 0
-                ? "ready" as const
-                : "shortage" as const,
-              shortages,
-            };
-          })();
-
-  const stages = ["Cutting", "Sewing", "Finishing", "QC"].map((stage) => {
-    const completed = productionEntries
-      .filter(
-        (entry) => entry.order_id === order.id && entry.stage === stage
-      )
-      .reduce(
-        (total, entry) => total + entry.completed_quantity,
-        0
-      );
-
-    const percentage = target > 0
-      ? Math.min(100, Math.round((completed / target) * 100))
-      : 0;
-
-    return {
-      name: stage,
-      completed,
-      percentage,
-      done: target > 0 && completed >= target,
-    };
-  });
-
-  const currentStageIndex = materialReadiness.status === "ready"
-    ? stages.findIndex((stage) => !stage.done)
-    : -1;
-
-  const firstIncompleteStageIndex = stages.findIndex((stage) => !stage.done);
-  const contiguousCompletedStages = firstIncompleteStageIndex === -1
-    ? stages.length
-    : firstIncompleteStageIndex;
-
-  const completedRoadmapSteps = materialReadiness.status === "ready"
-    ? 1 + contiguousCompletedStages
-    : 0;
-
-  const dueDate = new Date(order.due);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const validDueDate = !Number.isNaN(dueDate.getTime());
-
-  const daysBuffer = validDueDate
-    ? Math.ceil(
-        (new Date(
-          dueDate.getFullYear(),
-          dueDate.getMonth(),
-          dueDate.getDate()
-        ).getTime() - today.getTime()) / 86400000
-      )
-    : null;
-
-  return {
-    order,
-    target,
-    materialReadiness,
-    stages,
-    currentStageIndex,
-    completedRoadmapSteps,
-    expectedDate: validDueDate
-      ? dueDate.toLocaleDateString("en-US", {
-          month: "short",
-          day: "2-digit",
-          year: "numeric",
-        })
-      : "Not set",
-    daysBuffer,
-  };
-}, [
-  orders,
-  productionEntries,
-  selectedRoadmapOrderId,
-  dashboardProductBoms,
-  dashboardMaterials,
-  dashboardResourcesLoading,
-  dashboardResourceError,
-]);
-
-
 const dailyProductionTrend = useMemo(() => {
-  const today = new Date();
-  const dailyTotals = new Map<string, number>();
-  const dateKeys: string[] = [];
+  const parseProductionDate = (value: string): Date | null => {
+    const input = value.trim();
 
-  for (let offset = trendDays - 1; offset >= 0; offset--) {
-    const date = new Date(today);
-    date.setDate(today.getDate() - offset);
+    let year: number;
+    let month: number;
+    let day: number;
 
+    const isoMatch = input.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    const slashMatch = input.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+
+    if (isoMatch) {
+      year = Number(isoMatch[1]);
+      month = Number(isoMatch[2]);
+      day = Number(isoMatch[3]);
+    } else if (slashMatch) {
+      month = Number(slashMatch[1]);
+      day = Number(slashMatch[2]);
+      year = Number(slashMatch[3]);
+
+      if (year < 100) {
+        year += 2000;
+      }
+    } else {
+      return null;
+    }
+
+    const parsed = new Date(year, month - 1, day);
+
+    if (
+      parsed.getFullYear() !== year ||
+      parsed.getMonth() !== month - 1 ||
+      parsed.getDate() !== day
+    ) {
+      return null;
+    }
+
+    return parsed;
+  };
+
+  const toDateKey = (date: Date) => {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
     const day = String(date.getDate()).padStart(2, "0");
-    const dateKey = `${year}-${month}-${day}`;
 
-    dateKeys.push(dateKey);
-    dailyTotals.set(dateKey, 0);
-  }
+    return `${year}-${month}-${day}`;
+  };
+
+  const dailyTotals = new Map<string, number>();
+  let latestDate: Date | null = null;
 
   productionEntries.forEach((entry) => {
-    const dateKey = entry.production_date.slice(0, 10);
+    const parsedDate = parseProductionDate(entry.production_date);
 
-    if (dailyTotals.has(dateKey)) {
-      dailyTotals.set(
-        dateKey,
-        (dailyTotals.get(dateKey) ?? 0) + entry.completed_quantity
-      );
+    if (!parsedDate) {
+      return;
     }
+
+    if (!latestDate || parsedDate.getTime() > latestDate.getTime()) {
+      latestDate = parsedDate;
+    }
+
+    const dateKey = toDateKey(parsedDate);
+
+    dailyTotals.set(
+      dateKey,
+      (dailyTotals.get(dateKey) ?? 0) + Number(entry.completed_quantity || 0)
+    );
   });
 
+  const anchorDate = latestDate ?? new Date();
+  const dateKeys: string[] = [];
+
+  for (let offset = trendDays - 1; offset >= 0; offset--) {
+    const date = new Date(anchorDate);
+    date.setDate(anchorDate.getDate() - offset);
+
+    const dateKey = toDateKey(date);
+    dateKeys.push(dateKey);
+
+    if (!dailyTotals.has(dateKey)) {
+      dailyTotals.set(dateKey, 0);
+    }
+  }
+
   return dateKeys.map((dateKey) => ({
-    date: dateKey.slice(5).replace("-", "/"),
+    date: `${Number(dateKey.slice(5, 7))}/${Number(dateKey.slice(8, 10))}`,
     quantity: dailyTotals.get(dateKey) ?? 0,
   }));
 }, [productionEntries, trendDays]);
-const upcomingDeadlines = useMemo(() => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
 
-  return orders
-    .filter((order) => {
-      if (order.status === "Completed") return false;
-
-      const match = order.due.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
-      if (!match) return false;
-
-      const year = Number(match[1]);
-      const month = Number(match[2]);
-      const day = Number(match[3]);
-
-      const dueDate = new Date(year, month - 1, day);
-
-      if (
-        dueDate.getFullYear() !== year ||
-        dueDate.getMonth() !== month - 1 ||
-        dueDate.getDate() !== day
-      ) {
-        return false;
-      }
-
-      const daysRemaining = Math.round(
-        (dueDate.getTime() - today.getTime()) / 86400000
-      );
-
-      return daysRemaining <= 7;
-    })
-    .map((order) => {
-      const match = order.due.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/)!;
-
-      const dueDate = new Date(
-        Number(match[1]),
-        Number(match[2]) - 1,
-        Number(match[3])
-      );
-
-      const daysRemaining = Math.round(
-        (dueDate.getTime() - today.getTime()) / 86400000
-      );
-
-      return { ...order, daysRemaining, dueDate };
-    })
-    .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())
-    .slice(0, 6);
-}, [orders]);
 
 
 
@@ -1581,7 +1572,7 @@ if (!currentUser) {
         </aside>
       )}
 
-      <main className="main-area">
+      <main className={`main-area ${page === "Orders" ? "orders-fixed-page" : ""}`}>
 
 
         <div className="content">
@@ -1841,124 +1832,6 @@ if (!currentUser) {
 
               </div>
 
-              <section className="panel dashboard-order-roadmap">
-                {roadmapData ? (
-                  <>
-                    <div className="roadmap-heading">
-                      <div className="roadmap-title-group">
-                        <h2 className="roadmap-title">Order Completion Roadmap Ã¢â‚¬â€œ <select className="roadmap-order-select" aria-label="Select running order" value={selectedRoadmapOrderId || roadmapData.order.id} onChange={(event) => setSelectedRoadmapOrderId(event.target.value)}>{orders.filter((order) => order.status !== "Completed").map((order) => (<option key={order.id} value={order.id}>{order.id}</option>))}</select></h2>
-                        <span className={`roadmap-status-badge ${roadmapData.order.status === "At Risk" ? "at-risk" : "on-track"}`}>
-                          {roadmapData.order.status}
-                        </span>
-                      </div>
-
-                      <div className="roadmap-meta">
-                        <span>
-                          Expected: <strong>{roadmapData.expectedDate}</strong>
-                        </span>
-                        <span className="roadmap-meta-divider">|</span>
-                        <strong>
-                          {roadmapData.daysBuffer === null
-                            ? "Buffer unavailable"
-                            : roadmapData.daysBuffer >= 0
-                              ? `${roadmapData.daysBuffer} Days Buffer`
-                              : `${Math.abs(roadmapData.daysBuffer)} Days Overdue`}
-                        </strong>
-                      </div>
-                    </div>
-
-                    <div className="roadmap-track">
-                      <div className="roadmap-connector" style={{ left: "8.333%", width: `${(Math.max(0, roadmapData.completedRoadmapSteps - 1)) * 16.667}%` }} />
-                      {[
-                        { name: "Material Ready", kind: "material" },
-                        ...roadmapData.stages.map((stage) => ({
-                          name: stage.name,
-                          kind: "production",
-                          done: stage.done,
-                          percentage: stage.percentage,
-                        })),
-                        { name: "Shipment", kind: "untracked" },
-                      ].map((step, index) => {
-                        const isProduction = step.kind === "production";
-                        const isMaterial = step.kind === "material";
-                        const stageIndex = index - 1;
-                        const isDone = (isProduction && ("done" in step) && step.done) ||
-                          (isMaterial && roadmapData.materialReadiness.status === "ready");
-                        const isCurrent =
-                          isProduction &&
-                          !isDone &&
-                          stageIndex === roadmapData.currentStageIndex;
-
-                        const stateClass = isDone
-                          ? "done"
-                          : isCurrent
-                            ? "in-progress"
-                            : "pending";
-
-                        return (
-                          <div
-                            className={`roadmap-step ${stateClass}`}
-                            key={step.name}
-                          >
-                            <div className="roadmap-marker">
-                              {isDone ? (
-                                <CheckCircle2 size={17} />
-                              ) : isCurrent ? (
-                                <Factory size={17} />
-                              ) : step.name === "Shipment" ? (
-                                <span className="roadmap-flag">Ã¢Å¡â€˜</span>
-                              ) : null}
-                            </div>
-
-                            <div className="roadmap-step-name">
-                              {step.name === "Material Ready" ? (
-                                <>Material<br />Ready</>
-                              ) : step.name}
-                            </div>
-
-                            <div className="roadmap-step-status">
-  {isMaterial ? (
-    roadmapData.materialReadiness.status === "ready" ? (
-      <span className="roadmap-done-label">âœ“ Ready</span>
-    ) : roadmapData.materialReadiness.status === "shortage" ? (
-      "Shortage"
-    ) : roadmapData.materialReadiness.status === "checking" ? (
-      "Checking..."
-    ) : roadmapData.materialReadiness.status === "invalid-quantity" ? (
-      "Check Order Quantity"
-    ) : roadmapData.materialReadiness.status === "invalid-bom" ? (
-      "Check BOM Quantities"
-    ) : roadmapData.materialReadiness.status === "not-configured" ? (
-      "Not Configured"
-    ) : (
-      "Pending"
-    )
-  ) : isDone ? (
-    <span className="roadmap-done-label">âœ“ Done</span>
-  ) : isCurrent ? (
-    <>
-      <span>In Progress</span>
-      <strong>({"percentage" in step ? step.percentage : 0}%)</strong>
-    </>
-  ) : step.kind === "untracked" ? (
-    "Not tracked"
-  ) : (
-    "Pending"
-  )}
-</div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </>
-                ) : (
-                  <div className="roadmap-empty">
-                    <h2>Order Completion Roadmap</h2>
-                    <p>No active orders available for the roadmap.</p>
-                  </div>
-                )}
-              </section>
-
               <div className="dashboard-grid dashboard-trend-grid">
 <section className="panel dashboard-trend-panel">
   <div className="panel-heading">
@@ -1989,16 +1862,10 @@ if (!currentUser) {
       <div className="dashboard-chart-message">No production records available yet.</div>
     ) : (
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart
+        <BarChart
           data={dailyProductionTrend}
           margin={{ top: 12, right: 18, left: 0, bottom: 4 }}
         >
-          <defs>
-            <linearGradient id="productionTrendGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#705cdd" stopOpacity={0.32} />
-              <stop offset="95%" stopColor="#705cdd" stopOpacity={0.02} />
-            </linearGradient>
-          </defs>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" vertical={false} />
           <XAxis
             dataKey="date"
@@ -2014,17 +1881,26 @@ if (!currentUser) {
             tickLine={false}
             width={48}
           />
-          <Tooltip />
-          <Area
-            type="monotone"
+          <Tooltip
+            cursor={false}
+            formatter={(value) => [`${Number(value).toLocaleString()} pcs`, "Production"]}
+            labelFormatter={(label) => `Date: ${label}`}
+          />
+          <Bar
             dataKey="quantity"
             name="Production"
-            stroke="#705cdd"
-            strokeWidth={3}
-            fill="url(#productionTrendGradient)"
-            activeDot={{ r: 6, strokeWidth: 0 }}
-          />
-        </AreaChart>
+            fill="#2563A6"
+            radius={[4, 4, 0, 0]}
+            maxBarSize={42}
+          >
+            <LabelList
+              dataKey="quantity"
+              position="top"
+              fill="#526273"
+              fontSize={11}
+            />
+          </Bar>
+        </BarChart>
       </ResponsiveContainer>
     )}
   </div>
@@ -2048,12 +1924,12 @@ if (!currentUser) {
                           dashboardStats.totalOrders === 0
                             ? "conic-gradient(#eceef4 0 100%)"
                             : `conic-gradient(
-                                #705cdd 0% ${dashboardStats.onTrackPercentage}%,
-                                #8eb5ed ${dashboardStats.onTrackPercentage}% ${
+                                #2563A6 0% ${dashboardStats.onTrackPercentage}%,
+                                #E97865 ${dashboardStats.onTrackPercentage}% ${
                                   dashboardStats.onTrackPercentage +
                                   dashboardStats.atRiskPercentage
                                 }%,
-                                #72c29a ${
+                                #27845B ${
                                   dashboardStats.onTrackPercentage +
                                   dashboardStats.atRiskPercentage
                                 }% 100%
@@ -2102,219 +1978,7 @@ if (!currentUser) {
                 </section>
 </div>
 
-<div className="dashboard-stage-row">
-<section className="panel production-panel">
-  <div className="panel-heading">
-    <div>
-      <h2>Production by Stage</h2>
-<p>Recorded output across all production stages</p>
-    </div>
-
-    
-  </div>
-
-  {productionLoading ? (
-    <div
-      style={{
-        minHeight: "240px",
-        display: "grid",
-        placeItems: "center",
-        color: "var(--text-muted)",
-      }}
-    >
-      Loading production data...
-    </div>
-  ) : productionError ? (
-    <div
-      style={{
-        minHeight: "240px",
-        display: "grid",
-        placeItems: "center",
-        color: "var(--text-muted)",
-        textAlign: "center",
-      }}
-    >
-      <div>
-        <Gauge size={30} />
-        <p>Unable to load production data.</p>
-        <span>{productionError}</span>
-      </div>
-    </div>
-  ) : (
-        <div style={{ paddingTop: "12px" }}>
-      {productionStageData.map((item) => {
-        const maxOutput = Math.max(
-          0,
-          ...productionStageData.map((stage) => stage.completed)
-        );
-
-        const percentage =
-          maxOutput > 0 ? (item.completed / maxOutput) * 100 : 0;
-
-        return (
-          <div
-            key={item.stage}
-            style={{
-              marginBottom: "22px",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: "12px",
-                marginBottom: "9px",
-              }}
-            >
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <strong style={{ fontSize: "13px", color: "var(--text-primary)" }}>
-                  {item.stage}
-                </strong>
-                <span
-                  style={{
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    color: "#087F5B",
-                    fontVariantNumeric: "tabular-nums",
-                  }}
-                >
-                  {item.completed.toLocaleString()} pcs completed
-                </span>
-              </div>
-            </div>
-
-            <div
-              style={{
-                width: "100%",
-                height: "11px",
-                borderRadius: "20px",
-                background: "var(--border-color)",
-                overflow: "hidden",
-              }}
-            >
-              <div
-                style={{
-                  width: `${percentage}%`,
-                  height: "100%",
-                  borderRadius: "20px",
-                  background: "var(--primary)",
-                  transition: "width 0.3s ease",
-                }}
-              />
-            </div>
-          </div>
-        );
-      })}
-
-      <div
-        style={{
-          borderTop: "1px solid var(--border-color)",
-          paddingTop: "14px",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: "12px",
-        }}
-      >
-        <div>
-          <span style={{ display: "block", fontSize: "12px", color: "var(--text-muted)" }}>
-            Total production records
-          </span>
-          <strong style={{ fontSize: "19px" }}>
-            {productionEntries.length}
-          </strong>
-        </div>
-
-        <div style={{ textAlign: "right" }}>
-          <span style={{ display: "block", fontSize: "12px", color: "var(--text-muted)" }}>
-            QC completed
-          </span>
-          <strong style={{ fontSize: "19px" }}>
-            {productionStageData
-              .find((item) => item.stage === "QC")
-              ?.completed.toLocaleString() ?? 0} pcs
-          </strong>
-        </div>
-      </div>
-    </div>
-  )}
-</section>
-
-
-                
-</div>
-<section className="panel upcoming-deadlines-panel">
-  <div className="panel-heading">
-    <div>
-      <h2>Upcoming deadlines</h2>
-      <p>Orders requiring delivery within the next 7 days</p>
-    </div>
-
-    <button
-      className="text-button"
-      onClick={() => setPage("Orders")}
-    >
-      View all orders <ArrowRight size={15} />
-    </button>
-  </div>
-
-  {databaseLoading ? (
-    <p className="deadline-empty">Loading order deadlines...</p>
-  ) : databaseError ? (
-    <p className="deadline-empty">Unable to load order deadlines.</p>
-  ) : upcomingDeadlines.length === 0 ? (
-    <p className="deadline-empty">
-      No upcoming or overdue deadlines found.
-    </p>
-  ) : (
-    <div className="deadline-list">
-      {upcomingDeadlines.map((order) => (
-        <div className="deadline-item" key={order.id}>
-          <div className="deadline-date">
-            <span>
-              {order.due.slice(8, 10)}
-            </span>
-            <small>
-              {order.due.slice(5, 7)}/{order.due.slice(0, 4)}
-            </small>
-          </div>
-
-          <div className="deadline-details">
-            <strong>{order.buyer}</strong>
-            <span>{order.id} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {order.product}</span>
-            <small>{order.quantity}</small>
-          </div>
-
-          <div
-            className={`deadline-status ${
-              order.daysRemaining < 0
-                ? "overdue"
-                : order.daysRemaining === 0
-                  ? "due-today"
-                  : "due-soon"
-            }`}
-          >
-            {order.daysRemaining < 0
-              ? `${Math.abs(order.daysRemaining)}d overdue`
-              : order.daysRemaining === 0
-                ? "Due today"
-                : `${order.daysRemaining}d left`}
-          </div>
-
-          <button
-            className="icon-button"
-            aria-label="Edit order"
-            onClick={() => openEditModal(order)}
-          >
-            <Pencil size={15} />
-          </button>
-        </div>
-      ))}
-    </div>
-  )}
-</section>
-              <section
+<section
                 className="panel factory-health-panel"
                 style={{ marginBottom: "20px" }}
               >
@@ -2491,99 +2155,12 @@ if (!currentUser) {
                   </div>
                 )}
               </section>
-<div className="lower-grid">
-                <section className="panel orders-panel">
-                  <div className="panel-heading">
-                    <div>
-                      <h2>Recent orders</h2>
-                      <p>Latest orders saved in your database</p>
-                    </div>
 
-                    <button
-                      className="text-button"
-                      onClick={() => setPage("Orders")}
-                    >
-                      View all orders <ArrowRight size={15} />
-                    </button>
-                  </div>
-
-                  {databaseLoading ? (
-                    <p style={{ padding: "20px" }}>
-                      Loading orders...
-                    </p>
-                  ) : (
-                    <OrderTable
-                      orders={orders.slice(0, 4)}
-                      compact
-                      onEdit={openEditModal}
-                      onDelete={setDeletingOrder}
-                    />
-                  )}
-                </section>
-
-                <section className="panel attention-panel">
-                  <div className="panel-heading">
-                    <div>
-                      <h2>Needs attention</h2>
-                      <p>Orders that may need your review</p>
-                    </div>
-
-                    <span className="attention-count">
-                      {atRiskCount}
-                    </span>
-                  </div>
-
-                  {orders
-                    .filter((o) => o.status === "At Risk")
-                    .map((order) => (
-                      <div className="attention-item" key={order.id}>
-                        <div className="attention-icon warning">
-                          <AlertTriangle size={17} />
-                        </div>
-
-                        <div className="attention-copy">
-                          <strong>Order delivery at risk</strong>
-                          <span>
-                            {order.buyer} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {order.id}
-                          </span>
-                          <small>{order.due}</small>
-                        </div>
-
-                        <button
-                          className="icon-button"
-                          aria-label="Edit order"
-                          onClick={() => openEditModal(order)}
-                        >
-                          <Pencil size={15} />
-                        </button>
-                      </div>
-                    ))}
-
-                  {atRiskCount === 0 && (
-                    <p
-                      style={{
-                        padding: "16px",
-                        color: "var(--text-muted)",
-                      }}
-                    >
-                      No orders currently need attention.
-                    </p>
-                  )}
-
-                  <button
-                    className="attention-link"
-                    onClick={() => setPage("Orders")}
-                  >
-                    Review all orders <ArrowRight size={14} />
-                  </button>
-                </section>
-              </div>
             </>
             
                     ) : page === "Production" ? (
             <Production orders={orders} />
-          ) : page === "Planning" ? (
-            <Planning orders={orders} />
+
           ) : page === "Machines" ? (
             <Machines />
           ) : page === "Workers" ? (
@@ -2615,13 +2192,6 @@ if (!currentUser) {
   <SettingsPage theme={theme} onThemeChange={setTheme} />
 ) : (
             <section className={`panel module-panel ${page === "Orders" ? "orders-page" : ""}`}>
-              <div className="module-empty-icon">
-                                {page === "Orders" ? (
-                  <ClipboardList />
-                ) : (
-                  <Settings />
-                )}
-              </div>
 
               <div className="module-page-heading">
                 <h2>{page} workspace</h2>
@@ -2697,6 +2267,18 @@ if (!currentUser) {
     <p>No orders yet.</p>
     <span>Create your first order to see it here.</span>
   </div>
+) : filteredOrders.length === 0 ? (
+  <div
+    style={{
+      padding: "28px 16px",
+      textAlign: "center",
+      color: "var(--text-muted)",
+    }}
+  >
+    <Search size={28} />
+    <p>No matching orders found.</p>
+    <span>Try another order ID, buyer name, or product name.</span>
+  </div>
 ) : (
   <OrderTable
     orders={filteredOrders}
@@ -2719,7 +2301,7 @@ if (!currentUser) {
 
           <footer className="footer">
             <span>
-              Ãƒâ€šÃ‚Â© 2026 OrderFit. Manufacturing operations, made clearer.
+              ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â© 2026 OrderFit. Manufacturing operations, made clearer.
             </span>
 
             <span>
@@ -2727,7 +2309,7 @@ if (!currentUser) {
               {databaseError
                 ? "Database connection issue"
                 : "Local workspace"}
-              <span className="footer-separator"> Ãƒâ€šÃ‚Â· </span>
+              <span className="footer-separator"> ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· </span>
               SQLite
             </span>
           </footer>
@@ -2776,7 +2358,47 @@ if (!currentUser) {
               </button>
             </div>
 
-            {editingOrder && (
+
+            {!editingOrder && (
+              <div className="order-import-embedded-panel">
+                <div className="order-import-mode-switch">
+                  <button
+                    type="button"
+                    className={!showPasteMessage ? "button button-primary" : "button button-secondary"}
+                    onClick={() => setShowPasteMessage(false)}
+                    disabled={saving}
+                  >
+                    Manual Entry
+                  </button>
+
+                  <button
+                    type="button"
+                    className={showPasteMessage ? "button button-primary" : "button button-secondary"}
+                    onClick={() => setShowPasteMessage(true)}
+                    disabled={saving}
+                  >
+                    Paste Customer Message
+                  </button>
+                </div>
+
+                <ImportOrder
+                  onImportChange={handleOrderImportChange}
+                  showInput={showPasteMessage}
+                  historyOpen={showOrderImportHistory}
+                  onHistoryOpenChange={setShowOrderImportHistory}
+                />
+
+                {orderImportId && orderImportStatus !== "Pending" && (
+                  <p className="order-import-review-note">
+                    {orderImportStatus === "Accepted"
+                      ? "This import has already been accepted. It cannot create another order."
+                      : "This import is rejected or unavailable. Select a new message to create an order."}
+                  </p>
+                )}
+              </div>
+            )}
+            <div className="order-details-scroll">
+{editingOrder && (
               <div
                 style={{
                   padding: "10px 12px",
@@ -2803,12 +2425,33 @@ if (!currentUser) {
 
             <label>
               Product / style
-              <input
+              <select
                 value={formProduct}
-                onChange={(e) => setFormProduct(e.target.value)}
-                placeholder="e.g. Cotton T-Shirt / Basic"
+                onChange={(e) => {
+                  setFormProduct(e.target.value);
+                  setFormProductCategory("");
+                }}
                 required
-              />
+              >
+                <option value="">Select a product</option>
+                {Array.from(
+                  new Set([
+                    ...dashboardProductBoms.map((bom) => bom.product_name.trim()),
+                    ...orders.map((order) => order.product.trim()),
+                  ].filter(Boolean))
+                )
+                  .sort((a, b) => a.localeCompare(b))
+                  .map((product) => (
+                    <option key={product} value={product}>
+                      {product}
+                    </option>
+                  ))}
+              {formProduct && ![
+                  ...dashboardProductBoms.map((bom) => bom.product_name.trim()),
+                  ...orders.map((order) => order.product.trim()),
+                ].some((item) => item.toLowerCase() === formProduct.trim().toLowerCase()) && (
+                  <option value={formProduct}>{formProduct}</option>
+                )}</select>
             </label>
 
             <label>
@@ -2824,6 +2467,30 @@ if (!currentUser) {
               />
             </label>
 
+            <label>
+              Unit price
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={formUnitPrice}
+                onChange={(e) => setFormUnitPrice(e.target.value)}
+                placeholder="Enter unit price"
+              />
+            </label>
+
+            <label>
+              Total order value
+              <input
+                type="text"
+                readOnly
+                value={
+                  Number.isFinite(Number(formQuantity) * Number(formUnitPrice))
+                    ? (Number(formQuantity || 0) * Number(formUnitPrice || 0)).toLocaleString()
+                    : "0"
+                }
+              />
+            </label>
             <label>
               Due date / delivery schedule
               <input
@@ -2854,11 +2521,33 @@ if (!currentUser) {
 
               <label>
                 Product category
-                <input
+                <select
                   value={formProductCategory}
                   onChange={(e) => setFormProductCategory(e.target.value)}
-                  placeholder="e.g. Knitwear, Woven, Denim"
-                />
+                  disabled={!formProduct}
+                >
+                  <option value="">
+                    {formProduct ? "Select a category" : "Select a product first"}
+                  </option>
+                  {Array.from(
+                    new Set(
+                      orders
+                        .filter(
+                          (order) =>
+                            order.product.trim().toLowerCase() ===
+                            formProduct.trim().toLowerCase()
+                        )
+                        .map((order) => order.product_category?.trim())
+                        .filter(Boolean)
+                    )
+                  )
+                    .sort((a, b) => a.localeCompare(b))
+                    .map((category) => (
+                      <option key={category} value={category}>
+                        {category}
+                      </option>
+                    ))}
+                </select>
               </label>
 
               <label>
@@ -3048,7 +2737,30 @@ if (!currentUser) {
               </p>
             )}
 
+            </div>
+
+            {!editingOrder && (
+              <div className="order-import-history-trigger">
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => setShowOrderImportHistory(true)}
+                >
+                  Import History
+                </button>
+              </div>
+            )}
+
             <div className="modal-actions">
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => setShowDraftInvoice(true)}
+                disabled={saving}
+              >
+                Bill
+              </button>
+
               <button
                 type="button"
                 className="button button-secondary"
@@ -3085,6 +2797,118 @@ if (!currentUser) {
         </div>
       )}
 
+      {showDraftInvoice && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowDraftInvoice(false);
+            }
+          }}
+        >
+          <div className="create-modal invoice-print-area" style={{ maxWidth: "680px" }}>
+            <div className="modal-heading">
+              <div>
+                <span className="modal-kicker">DRAFT INVOICE PREVIEW</span>
+                <h2>Invoice</h2>
+                <p>This is a preview. Your order has not been saved.</p>
+              </div>
+
+              <span
+                style={{
+                  padding: "6px 12px",
+                  borderRadius: "20px",
+                  background: "#e8f1ed",
+                  color: "#087f5b",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                }}
+              >
+                DRAFT
+              </span>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", gap: "16px", margin: "20px 0" }}>
+              <div>
+                <strong>OrderFit</strong>
+                <p style={{ margin: "5px 0", color: "var(--text-muted, #64748b)" }}>
+                  Garment Production Invoice
+                </p>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <strong>{editingOrder ? editingOrder.id : "DRAFT-NEW"}</strong>
+                <p style={{ margin: "5px 0", color: "var(--text-muted, #64748b)" }}>
+                  Invoice Date: {new Date().toLocaleDateString("en-GB")}
+                </p>
+              </div>
+            </div>
+
+            <div style={{ padding: "16px", borderRadius: "10px", background: "var(--surface, #f6f9f7)", marginBottom: "18px" }}>
+              <div style={{ marginBottom: "12px" }}>
+                <span style={{ color: "var(--text-muted, #64748b)", fontSize: "12px" }}>BUYER / COMPANY</span>
+                <div style={{ fontWeight: 600 }}>{formBuyer || "Not specified"}</div>
+              </div>
+              <div>
+                <span style={{ color: "var(--text-muted, #64748b)", fontSize: "12px" }}>PRODUCT / STYLE</span>
+                <div style={{ fontWeight: 600 }}>{formProduct || "Not specified"}</div>
+              </div>
+            </div>
+
+            <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "18px" }}>
+              <thead>
+                <tr style={{ borderBottom: "1px solid var(--border-color, #dce5df)" }}>
+                  <th style={{ textAlign: "left", padding: "12px 8px" }}>Description</th>
+                  <th style={{ textAlign: "right", padding: "12px 8px" }}>Quantity</th>
+                  <th style={{ textAlign: "right", padding: "12px 8px" }}>Unit Price</th>
+                  <th style={{ textAlign: "right", padding: "12px 8px" }}>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr style={{ borderBottom: "1px solid var(--border-color, #dce5df)" }}>
+                  <td style={{ padding: "14px 8px" }}>{formProduct || "Product"}</td>
+                  <td style={{ textAlign: "right", padding: "14px 8px" }}>
+                    {Number(formQuantity || 0).toLocaleString()} pcs
+                  </td>
+                  <td style={{ textAlign: "right", padding: "14px 8px" }}>
+                    ?{Number(formUnitPrice || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </td>
+                  <td style={{ textAlign: "right", padding: "14px 8px", fontWeight: 600 }}>
+                    ?{(Number(formQuantity || 0) * Number(formUnitPrice || 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 8px", borderTop: "2px solid var(--border-color, #dce5df)" }}>
+              <strong>Total Amount</strong>
+              <strong style={{ fontSize: "20px", color: "#087f5b" }}>
+                ?{(Number(formQuantity || 0) * Number(formUnitPrice || 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </strong>
+            </div>
+
+            <div style={{ marginTop: "12px", color: "var(--text-muted, #64748b)", fontSize: "13px" }}>
+              Due Date: {formDue || "Not specified"}
+            </div>
+
+            <div className="modal-actions invoice-actions" style={{ marginTop: "24px" }}>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={printDraftInvoice}
+              >
+                Print / Save PDF
+              </button>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => setShowDraftInvoice(false)}
+              >
+                Close Preview
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Delete Confirmation Modal */}
       {deletingOrder && (
         <div
@@ -3333,6 +3157,30 @@ function OrderTable({
 }
 
 export default App;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

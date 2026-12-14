@@ -240,6 +240,7 @@ struct Order {
     buyer: String,
     product: String,
     quantity: String,
+    unit_price: f64,
     due: String,
     progress: i32,
     status: String,
@@ -253,6 +254,16 @@ struct Order {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+struct OrderImport {
+    id: String,
+    raw_message: String,
+    extracted_data: String,
+    status: String,
+    order_id: Option<String>,
+    created_at: String,
+    updated_at: String,
+}
+#[derive(Debug, Serialize, Deserialize)]
 struct ProductionEntry {
     id: String,
     order_id: String,
@@ -261,6 +272,12 @@ struct ProductionEntry {
     production_date: String,
     notes: String,
     created_at: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ProductionControlStatus {
+    order_id: String,
+    status: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -430,6 +447,14 @@ struct Supplier {
     created_at: String,
 }
 #[derive(Debug, Serialize, Deserialize)]
+struct MaterialSupplierPreference {
+    material_id: String,
+    material_name: String,
+    material_sku: String,
+    supplier_id: String,
+    supplier_name: String,
+}
+#[derive(Debug, Serialize, Deserialize)]
 struct Buyer {
     id: String,
     name: String,
@@ -563,6 +588,20 @@ fn initialize_database(app: &AppHandle) -> Result<(), String> {
             CREATE INDEX IF NOT EXISTS
                 idx_production_entries_date
             ON production_entries(production_date);",
+        )
+        .map_err(|e| e.to_string())?;
+
+    connection
+        .execute_batch(
+            "CREATE TABLE IF NOT EXISTS production_control_status (
+                order_id TEXT PRIMARY KEY,
+                status TEXT NOT NULL
+                    CHECK(status IN ('Started', 'Stopped')),
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(order_id)
+                    REFERENCES orders(id)
+                    ON DELETE CASCADE
+            );",
         )
         .map_err(|e| e.to_string())?;
 
@@ -979,6 +1018,92 @@ fn validate_production_quantity(
         .map_err(|_| "Order not found.".to_string())?;
 
     let target_quantity = parse_order_quantity(&order_quantity)?;
+
+    // Allow non-increasing corrections to an existing legacy entry.
+    let is_legacy_correction = if let Some(entry_id) = excluded_entry_id {
+        let (old_order_id, old_stage, old_quantity): (String, String, i64) =
+            connection
+                .query_row(
+                    "SELECT order_id, stage, completed_quantity
+                     FROM production_entries WHERE id = ?1",
+                    params![entry_id],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+                .map_err(|e| e.to_string())?;
+
+        old_order_id == order_id
+            && old_stage == stage
+            && completed_quantity <= old_quantity
+    } else {
+        false
+    };
+
+    if is_legacy_correction {
+        let next_stage = match stage {
+            "Cutting" => Some("Sewing"),
+            "Sewing" => Some("Finishing"),
+            "Finishing" => Some("QC"),
+            _ => None,
+        };
+
+        if let (Some(next_stage), Some(entry_id)) = (next_stage, excluded_entry_id) {
+            let revised_quantity: i64 = connection
+                .query_row(
+                    "SELECT COALESCE(SUM(completed_quantity), 0)
+                     FROM production_entries
+                     WHERE order_id = ?1 AND stage = ?2 AND id != ?3",
+                    params![order_id, stage, entry_id],
+                    |row| row.get::<_, i64>(0),
+                )
+                .map_err(|e| e.to_string())?
+                + completed_quantity;
+
+            let next_quantity: i64 = connection
+                .query_row(
+                    "SELECT COALESCE(SUM(completed_quantity), 0)
+                     FROM production_entries
+                     WHERE order_id = ?1 AND stage = ?2",
+                    params![order_id, next_stage],
+                    |row| row.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+
+            if revised_quantity < next_quantity {
+                return Err(format!(
+                    "Cannot reduce {} below the already recorded {} quantity ({} pcs).",
+                    stage, next_stage, next_quantity
+                ));
+            }
+        }
+    }
+    if !is_legacy_correction {
+        let previous_stage = match stage {
+            "Sewing" => Some("Cutting"),
+            "Finishing" => Some("Sewing"),
+            "QC" => Some("Finishing"),
+            "Cutting" => None,
+            _ => return Err("Invalid production stage.".into()),
+        };
+
+        if let Some(previous_stage) = previous_stage {
+            let previous_quantity: i64 = connection
+                .query_row(
+                    "SELECT COALESCE(SUM(completed_quantity), 0)
+                     FROM production_entries
+                     WHERE order_id = ?1 AND stage = ?2",
+                    params![order_id, previous_stage],
+                    |row| row.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+
+            if previous_quantity < target_quantity {
+                return Err(format!(
+                    "{} is locked. Complete {} first ({} / {} pcs).",
+                    stage, previous_stage, previous_quantity, target_quantity
+                ));
+            }
+        }
+    }
 
     let existing_quantity: i64 = if let Some(entry_id) = excluded_entry_id {
         connection
@@ -1554,30 +1679,31 @@ fn list_orders(app: AppHandle) -> Result<Vec<Order>, String> {
 
     let mut statement = connection
         .prepare(
-            "SELECT id, buyer, product, quantity, due, progress, status,
-                    product_category, fabric_type, fabric_composition,
-                    fabric_gsm, size_range, size_breakdown
-             FROM orders ORDER BY rowid DESC",
+            "SELECT id, buyer, product, quantity, unit_price, due, progress, status,
+        product_category, fabric_type, fabric_composition,
+        fabric_gsm, size_range, size_breakdown
+ FROM orders ORDER BY rowid DESC",
         )
         .map_err(|e| e.to_string())?;
 
     let rows = statement
         .query_map([], |row| {
             Ok(Order {
-                id: row.get(0)?,
-                buyer: row.get(1)?,
-                product: row.get(2)?,
-                quantity: row.get(3)?,
-                due: row.get(4)?,
-                progress: row.get(5)?,
-                status: row.get(6)?,
-                product_category: row.get(7)?,
-                fabric_type: row.get(8)?,
-                fabric_composition: row.get(9)?,
-                fabric_gsm: row.get(10)?,
-                size_range: row.get(11)?,
-                size_breakdown: row.get(12)?,
-            })
+    id: row.get(0)?,
+    buyer: row.get(1)?,
+    product: row.get(2)?,
+    quantity: row.get(3)?,
+    unit_price: row.get(4)?,
+    due: row.get(5)?,
+    progress: row.get(6)?,
+    status: row.get(7)?,
+    product_category: row.get(8)?,
+    fabric_type: row.get(9)?,
+    fabric_composition: row.get(10)?,
+    fabric_gsm: row.get(11)?,
+    size_range: row.get(12)?,
+    size_breakdown: row.get(13)?,
+})
         })
         .map_err(|e| e.to_string())?;
 
@@ -1590,11 +1716,165 @@ fn list_orders(app: AppHandle) -> Result<Vec<Order>, String> {
     Ok(orders)
 }
 #[tauri::command]
+fn list_order_imports(app: AppHandle) -> Result<Vec<OrderImport>, String> {
+    let connection = database_connection(&app)?;
+
+    let mut statement = connection
+        .prepare(
+            "SELECT id, raw_message, extracted_data, status,
+                    order_id, created_at, updated_at
+             FROM order_imports
+             ORDER BY created_at DESC, rowid DESC",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let rows = statement
+        .query_map([], |row| {
+            Ok(OrderImport {
+                id: row.get(0)?,
+                raw_message: row.get(1)?,
+                extracted_data: row.get(2)?,
+                status: row.get(3)?,
+                order_id: row.get(4)?,
+                created_at: row.get(5)?,
+                updated_at: row.get(6)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut imports = Vec::new();
+
+    for import in rows {
+        imports.push(import.map_err(|e| e.to_string())?);
+    }
+
+    Ok(imports)
+}
+#[tauri::command]
+fn update_order_import(
+    app: AppHandle,
+    id: String,
+    extracted_data: String,
+) -> Result<(), String> {
+    if id.trim().is_empty() {
+        return Err("Import ID is required.".into());
+    }
+
+    let connection = database_connection(&app)?;
+
+    let changed = connection
+        .execute(
+            "UPDATE order_imports
+             SET extracted_data = ?1,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?2 AND status = 'Pending'",
+            params![extracted_data, id.trim()],
+        )
+        .map_err(|e| e.to_string())?;
+
+    if changed == 0 {
+        return Err("Pending import not found or already processed.".into());
+    }
+
+    Ok(())
+}
+#[tauri::command]
+fn reject_order_import(
+    app: AppHandle,
+    id: String,
+) -> Result<(), String> {
+    if id.trim().is_empty() {
+        return Err("Import ID is required.".into());
+    }
+
+    let connection = database_connection(&app)?;
+
+    let changed = connection
+        .execute(
+            "UPDATE order_imports
+             SET status = 'Rejected',
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?1 AND status = 'Pending'",
+            params![id.trim()],
+        )
+        .map_err(|e| e.to_string())?;
+
+    if changed == 0 {
+        return Err("Pending import not found or already processed.".into());
+    }
+
+    Ok(())
+}
+#[tauri::command]
+fn create_order_import(
+    app: AppHandle,
+    raw_message: String,
+    extracted_data: String,
+) -> Result<OrderImport, String> {
+    if raw_message.trim().is_empty() {
+        return Err("Original customer message cannot be empty.".into());
+    }
+
+    let mut connection = database_connection(&app)?;
+
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_millis();
+
+    let id = format!("IMP-{timestamp}");
+
+    let transaction = connection
+        .transaction()
+        .map_err(|e| e.to_string())?;
+
+    transaction
+        .execute(
+            "INSERT INTO order_imports
+             (id, raw_message, extracted_data, status)
+             VALUES (?1, ?2, ?3, 'Pending')",
+            params![id, raw_message, extracted_data],
+        )
+        .map_err(|e| {
+            let message = e.to_string();
+            if message.contains("UNIQUE constraint failed: order_imports.raw_message") {
+                "This exact message has already been imported.".to_string()
+            } else {
+                message
+            }
+        })?;
+
+    let imported = transaction
+        .query_row(
+            "SELECT id, raw_message, extracted_data, status,
+                    order_id, created_at, updated_at
+             FROM order_imports WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok(OrderImport {
+                    id: row.get(0)?,
+                    raw_message: row.get(1)?,
+                    extracted_data: row.get(2)?,
+                    status: row.get(3)?,
+                    order_id: row.get(4)?,
+                    created_at: row.get(5)?,
+                    updated_at: row.get(6)?,
+                })
+            },
+        )
+        .map_err(|e| e.to_string())?;
+
+    transaction.commit().map_err(|e| e.to_string())?;
+
+    Ok(imported)
+}
+#[tauri::command]
 fn create_order(
     app: AppHandle,
     buyer: String,
     product: String,
     quantity: String,
+    unit_price: f64,
     due: String,
     product_category: String,
     fabric_type: String,
@@ -1606,6 +1886,9 @@ fn create_order(
     if buyer.trim().is_empty() || product.trim().is_empty() || quantity.trim().is_empty() {
         return Err("Buyer, product and quantity are required.".into());
     }
+    if !unit_price.is_finite() || unit_price < 0.0 {
+    return Err("Unit price must be a valid non-negative amount.".into());
+}
 
     if fabric_gsm.is_some_and(|gsm| gsm <= 0) {
         return Err("Fabric GSM must be greater than zero.".into());
@@ -1624,20 +1907,21 @@ fn create_order(
     let buyer_id = format!("BUY-{timestamp}");
 
     let order = Order {
-        id,
-        buyer: buyer.trim().to_string(),
-        product: product.trim().to_string(),
-        quantity: quantity.trim().to_string(),
-        due: due.trim().to_string(),
-        progress: 0,
-        status: "On Track".to_string(),
-        product_category: product_category.trim().to_string(),
-        fabric_type: fabric_type.trim().to_string(),
-        fabric_composition: fabric_composition.trim().to_string(),
-        fabric_gsm,
-        size_range: size_range.trim().to_string(),
-        size_breakdown,
-    };
+    id,
+    buyer: buyer.trim().to_string(),
+    product: product.trim().to_string(),
+    quantity: quantity.trim().to_string(),
+    unit_price,
+    due: due.trim().to_string(),
+    progress: 0,
+    status: "On Track".to_string(),
+    product_category: product_category.trim().to_string(),
+    fabric_type: fabric_type.trim().to_string(),
+    fabric_composition: fabric_composition.trim().to_string(),
+    fabric_gsm,
+    size_range: size_range.trim().to_string(),
+    size_breakdown,
+};
 
     let transaction = connection.transaction().map_err(|e| e.to_string())?;
 
@@ -1652,15 +1936,16 @@ fn create_order(
     transaction
         .execute(
             "INSERT INTO orders
-             (id, buyer, product, quantity, due, progress, status,
-              product_category, fabric_type, fabric_composition,
-              fabric_gsm, size_range, size_breakdown)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+ (id, buyer, product, quantity, unit_price, due, progress, status,
+  product_category, fabric_type, fabric_composition,
+  fabric_gsm, size_range, size_breakdown)
+ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 order.id,
                 order.buyer,
                 order.product,
                 order.quantity,
+                order.unit_price,
                 order.due,
                 order.progress,
                 order.status,
@@ -1679,12 +1964,155 @@ fn create_order(
     Ok(order)
 }
 #[tauri::command]
+fn accept_order_import(
+    app: AppHandle,
+    import_id: String,
+    buyer: String,
+    product: String,
+    quantity: String,
+    unit_price: f64,
+    due: String,
+    product_category: String,
+    fabric_type: String,
+    fabric_composition: String,
+    fabric_gsm: Option<i32>,
+    size_range: String,
+    size_breakdown: String,
+) -> Result<Order, String> {
+    if import_id.trim().is_empty() {
+        return Err("Import ID is required.".into());
+    }
+
+    if buyer.trim().is_empty()
+        || product.trim().is_empty()
+        || quantity.trim().is_empty()
+    {
+        return Err("Buyer, product and quantity are required.".into());
+    }
+
+    if !unit_price.is_finite() || unit_price < 0.0 {
+        return Err("Unit price must be a valid non-negative amount.".into());
+    }
+
+    if fabric_gsm.is_some_and(|gsm| gsm <= 0) {
+        return Err("Fabric GSM must be greater than zero.".into());
+    }
+
+    validate_order_size_breakdown(&quantity, &size_breakdown)?;
+
+    let mut connection = database_connection(&app)?;
+
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_millis();
+
+    let id = format!("ORD-{timestamp}");
+
+    let order = Order {
+        id,
+        buyer: buyer.trim().to_string(),
+        product: product.trim().to_string(),
+        quantity: quantity.trim().to_string(),
+        unit_price,
+        due: due.trim().to_string(),
+        progress: 0,
+        status: "On Track".to_string(),
+        product_category: product_category.trim().to_string(),
+        fabric_type: fabric_type.trim().to_string(),
+        fabric_composition: fabric_composition.trim().to_string(),
+        fabric_gsm,
+        size_range: size_range.trim().to_string(),
+        size_breakdown,
+    };
+
+    let transaction = connection
+        .transaction()
+        .map_err(|e| e.to_string())?;
+
+    let import_exists: bool = transaction
+        .query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM order_imports
+                WHERE id = ?1 AND status = 'Pending'
+            )",
+            params![import_id.trim()],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+
+    if !import_exists {
+        return Err("Pending import not found or already processed.".into());
+    }
+
+    let buyer_exists: bool = transaction
+        .query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM buyers
+                WHERE name = ?1 COLLATE NOCASE
+            )",
+            params![order.buyer],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+
+    if !buyer_exists {
+        return Err("Buyer does not exist. Select an existing buyer before accepting.".into());
+    }
+
+    transaction
+        .execute(
+            "INSERT INTO orders
+             (id, buyer, product, quantity, unit_price, due, progress, status,
+              product_category, fabric_type, fabric_composition,
+              fabric_gsm, size_range, size_breakdown)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            params![
+                order.id,
+                order.buyer,
+                order.product,
+                order.quantity,
+                order.unit_price,
+                order.due,
+                order.progress,
+                order.status,
+                order.product_category,
+                order.fabric_type,
+                order.fabric_composition,
+                order.fabric_gsm,
+                order.size_range,
+                order.size_breakdown
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+
+    let changed = transaction
+        .execute(
+            "UPDATE order_imports
+             SET status = 'Accepted',
+                 order_id = ?1,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?2 AND status = 'Pending'",
+            params![order.id, import_id.trim()],
+        )
+        .map_err(|e| e.to_string())?;
+
+    if changed != 1 {
+        return Err("Import could not be marked as accepted.".into());
+    }
+
+    transaction.commit().map_err(|e| e.to_string())?;
+
+    Ok(order)
+}
+#[tauri::command]
 fn update_order(
     app: AppHandle,
     id: String,
     buyer: String,
     product: String,
     quantity: String,
+    unit_price: f64,
     due: String,
     progress: i32,
     status: String,
@@ -1698,6 +2126,9 @@ fn update_order(
     if buyer.trim().is_empty() || product.trim().is_empty() || quantity.trim().is_empty() {
         return Err("Buyer, product and quantity are required.".into());
     }
+    if !unit_price.is_finite() || unit_price < 0.0 {
+    return Err("Unit price must be a valid non-negative amount.".into());
+}
 
     if !(0..=100).contains(&progress) {
         return Err("Progress must be between 0 and 100.".into());
@@ -1735,27 +2166,28 @@ fn update_order(
     let changed = transaction
         .execute(
             "UPDATE orders
-             SET buyer = ?1, product = ?2, quantity = ?3,
-                 due = ?4, progress = ?5, status = ?6,
-                 product_category = ?7, fabric_type = ?8,
-                 fabric_composition = ?9, fabric_gsm = ?10,
-                 size_range = ?11, size_breakdown = ?12
-             WHERE id = ?13",
+ SET buyer = ?1, product = ?2, quantity = ?3, unit_price = ?4,
+     due = ?5, progress = ?6, status = ?7,
+     product_category = ?8, fabric_type = ?9,
+     fabric_composition = ?10, fabric_gsm = ?11,
+     size_range = ?12, size_breakdown = ?13
+ WHERE id = ?14",
             params![
-                buyer.trim(),
-                product.trim(),
-                quantity.trim(),
-                due.trim(),
-                progress,
-                status,
-                product_category.trim(),
-                fabric_type.trim(),
-                fabric_composition.trim(),
-                fabric_gsm,
-                size_range.trim(),
-                size_breakdown,
-                id
-            ],
+    buyer.trim(),
+    product.trim(),
+    quantity.trim(),
+    unit_price,
+    due.trim(),
+    progress,
+    status,
+    product_category.trim(),
+    fabric_type.trim(),
+    fabric_composition.trim(),
+    fabric_gsm,
+    size_range.trim(),
+    size_breakdown,
+    id
+],
         )
         .map_err(|e| e.to_string())?;
 
@@ -2865,6 +3297,86 @@ fn list_suppliers(app: AppHandle) -> Result<Vec<Supplier>, String> {
 }
 
 
+#[tauri::command]
+fn list_material_supplier_preferences(app: AppHandle) -> Result<Vec<MaterialSupplierPreference>, String> {
+    let connection = database_connection(&app)?;
+    let mut statement = connection
+        .prepare(
+            "SELECT p.material_id, m.name, m.sku, p.supplier_id, s.name
+             FROM material_supplier_preferences p
+             INNER JOIN materials m ON m.id = p.material_id
+             INNER JOIN suppliers s ON s.id = p.supplier_id
+             ORDER BY m.name COLLATE NOCASE ASC",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let rows = statement
+        .query_map([], |row| {
+            Ok(MaterialSupplierPreference {
+                material_id: row.get(0)?,
+                material_name: row.get(1)?,
+                material_sku: row.get(2)?,
+                supplier_id: row.get(3)?,
+                supplier_name: row.get(4)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut preferences = Vec::new();
+    for preference in rows {
+        preferences.push(preference.map_err(|e| e.to_string())?);
+    }
+    Ok(preferences)
+}
+
+#[tauri::command]
+fn set_material_preferred_supplier(
+    app: AppHandle,
+    material_id: String,
+    supplier_id: String,
+) -> Result<(), String> {
+    let material_id = material_id.trim();
+    let supplier_id = supplier_id.trim();
+
+    if material_id.is_empty() || supplier_id.is_empty() {
+        return Err("Material and supplier are required.".into());
+    }
+
+    let connection = database_connection(&app)?;
+    connection
+        .execute(
+            "INSERT INTO material_supplier_preferences (material_id, supplier_id)
+             VALUES (?1, ?2)
+             ON CONFLICT(material_id)
+             DO UPDATE SET supplier_id = excluded.supplier_id,
+                           created_at = CURRENT_TIMESTAMP",
+            rusqlite::params![material_id, supplier_id],
+        )
+        .map_err(|e| format!("Unable to save preferred supplier: {e}"))?;
+
+    Ok(())
+}
+
+#[tauri::command]
+fn remove_material_preferred_supplier(
+    app: AppHandle,
+    material_id: String,
+) -> Result<(), String> {
+    let material_id = material_id.trim();
+    if material_id.is_empty() {
+        return Err("Material is required.".into());
+    }
+
+    let connection = database_connection(&app)?;
+    connection
+        .execute(
+            "DELETE FROM material_supplier_preferences WHERE material_id = ?1",
+            [material_id],
+        )
+        .map_err(|e| format!("Unable to remove preferred supplier: {e}"))?;
+
+    Ok(())
+}
 // Register a new OrderFit user.
 #[tauri::command]
 fn register_user(
@@ -3067,25 +3579,29 @@ fn create_supplier(
     email: String,
     address: String,
     notes: String,
+    material_ids: Vec<String>,
 ) -> Result<(), String> {
     if name.trim().is_empty() {
         return Err("Supplier name is required.".into());
     }
 
-    let connection = database_connection(&app)?;
+    let mut connection = database_connection(&app)?;
 
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_millis();
 
-    connection
+    let supplier_id = format!("SUP-{timestamp}");
+    let transaction = connection.transaction().map_err(|e| e.to_string())?;
+
+    transaction
         .execute(
             "INSERT INTO suppliers
             (id, name, contact_person, phone, email, address, notes)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
-                format!("SUP-{timestamp}"),
+                supplier_id,
                 name.trim(),
                 contact_person.trim(),
                 phone.trim(),
@@ -3096,9 +3612,27 @@ fn create_supplier(
         )
         .map_err(|e| e.to_string())?;
 
+    for material_id in material_ids {
+        let material_id = material_id.trim();
+        if material_id.is_empty() {
+            continue;
+        }
+
+        transaction
+            .execute(
+                "INSERT INTO material_supplier_preferences (material_id, supplier_id)
+                 VALUES (?1, ?2)
+                 ON CONFLICT(material_id)
+                 DO UPDATE SET supplier_id = excluded.supplier_id,
+                               created_at = CURRENT_TIMESTAMP",
+                params![material_id, supplier_id],
+            )
+            .map_err(|e| format!("Unable to assign supplier material: {e}"))?;
+    }
+
+    transaction.commit().map_err(|e| e.to_string())?;
     Ok(())
 }
-
 // Update an existing supplier.
 #[tauri::command]
 fn update_supplier(
@@ -3110,19 +3644,21 @@ fn update_supplier(
     email: String,
     address: String,
     notes: String,
+    material_ids: Vec<String>,
 ) -> Result<(), String> {
     if name.trim().is_empty() {
         return Err("Supplier name is required.".into());
     }
 
-    let connection = database_connection(&app)?;
+    let mut connection = database_connection(&app)?;
+    let transaction = connection.transaction().map_err(|e| e.to_string())?;
 
-    let changed = connection
+    let changed = transaction
         .execute(
             "UPDATE suppliers
-         SET name = ?1, contact_person = ?2, phone = ?3,
-             email = ?4, address = ?5, notes = ?6
-         WHERE id = ?7",
+             SET name = ?1, contact_person = ?2, phone = ?3,
+                 email = ?4, address = ?5, notes = ?6
+             WHERE id = ?7",
             params![
                 name.trim(),
                 contact_person.trim(),
@@ -3139,9 +3675,35 @@ fn update_supplier(
         return Err("Supplier not found.".into());
     }
 
+    transaction
+        .execute(
+            "DELETE FROM material_supplier_preferences WHERE supplier_id = ?1",
+            params![id],
+        )
+        .map_err(|e| e.to_string())?;
+
+    for material_id in material_ids {
+        let material_id = material_id.trim();
+        if material_id.is_empty() {
+            continue;
+        }
+
+        transaction
+            .execute(
+                "INSERT INTO material_supplier_preferences (material_id, supplier_id)
+                 VALUES (?1, ?2)
+                 ON CONFLICT(material_id)
+                 DO UPDATE SET supplier_id = excluded.supplier_id,
+                               created_at = CURRENT_TIMESTAMP",
+                params![material_id, id],
+            )
+            .map_err(|e| format!("Unable to assign supplier material: {e}"))?;
+    }
+
+    transaction.commit().map_err(|e| e.to_string())?;
     Ok(())
 }
-// Restore the currently authenticated user from the saved session.
+
 #[tauri::command]
 fn get_current_user(app: AppHandle) -> Result<Option<AuthUser>, String> {
     let Some(token) = load_session_token()? else {
@@ -5466,7 +6028,276 @@ fn list_production_entries(app: AppHandle) -> Result<Vec<ProductionEntry>, Strin
     Ok(entries)
 }
 
+// List saved Start/Stop states for production orders.
+#[tauri::command]
+fn list_production_control_statuses(
+    app: AppHandle,
+) -> Result<Vec<ProductionControlStatus>, String> {
+    let connection = database_connection(&app)?;
+
+    let mut statement = connection
+        .prepare(
+            "SELECT order_id, status
+             FROM production_control_status
+             ORDER BY order_id",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let rows = statement
+        .query_map([], |row| {
+            Ok(ProductionControlStatus {
+                order_id: row.get(0)?,
+                status: row.get(1)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut statuses = Vec::new();
+
+    for status in rows {
+        statuses.push(status.map_err(|e| e.to_string())?);
+    }
+
+    Ok(statuses)
+}
+
+// Save or update an order's production Start/Stop state.
+#[tauri::command]
+fn set_production_control_status(
+    app: AppHandle,
+    order_id: String,
+    status: String,
+) -> Result<(), String> {
+    if !["Started", "Stopped"].contains(&status.as_str()) {
+        return Err("Invalid production control status.".into());
+    }
+
+    let connection = database_connection(&app)?;
+
+    let order_exists: Option<String> = connection
+        .query_row(
+            "SELECT id FROM orders WHERE id = ?1",
+            params![order_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    if order_exists.is_none() {
+        return Err("Order not found.".into());
+    }
+
+    connection
+        .execute(
+            "INSERT INTO production_control_status (order_id, status)
+             VALUES (?1, ?2)
+             ON CONFLICT(order_id) DO UPDATE SET
+                status = excluded.status,
+                updated_at = CURRENT_TIMESTAMP",
+            params![order_id, status],
+        )
+        .map_err(|e| e.to_string())?;
+
+    Ok(())
+}
+
 // Create a production history entry.
+// Synchronize BOM-based inventory issues for a Cutting production entry.
+fn sync_cutting_material_issues(
+    transaction: &rusqlite::Transaction<'_>,
+    production_entry_id: &str,
+    order_id: &str,
+    stage: &str,
+    completed_quantity: i64,
+    production_date: &str,
+) -> Result<(), String> {
+    let existing_issues = {
+        let mut statement = transaction
+            .prepare(
+                "SELECT id, material_id, quantity_change
+                 FROM inventory_transactions
+                 WHERE production_entry_id = ?1",
+            )
+            .map_err(|e| e.to_string())?;
+
+        let rows = statement
+            .query_map(params![production_entry_id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, f64>(2)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?
+    };
+
+    let mut existing_by_material: HashMap<String, (String, f64)> =
+        existing_issues
+            .into_iter()
+            .map(|(id, material_id, quantity_change)| {
+                (material_id, (id, quantity_change))
+            })
+            .collect();
+
+    let new_issues = if stage == "Cutting" && completed_quantity > 0 {
+        let product: String = transaction
+            .query_row(
+                "SELECT product FROM orders WHERE id = ?1",
+                params![order_id],
+                |row| row.get(0),
+            )
+            .map_err(|_| "Order not found for production material issue.".to_string())?;
+
+        let bom_items = {
+            let mut statement = transaction
+                .prepare(
+                    "SELECT bi.material_id, m.name, bi.quantity_per_unit
+                     FROM product_bom_items bi
+                     INNER JOIN product_boms b ON b.id = bi.bom_id
+                     INNER JOIN materials m ON m.id = bi.material_id
+                     WHERE b.product_name = ?1 COLLATE NOCASE
+                     ORDER BY m.name COLLATE NOCASE",
+                )
+                .map_err(|e| e.to_string())?;
+
+            let rows = statement
+                .query_map(params![product], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, f64>(2)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?
+        };
+
+        bom_items
+            .into_iter()
+            .map(|(material_id, material_name, quantity_per_unit)| {
+                let required = completed_quantity as f64 * quantity_per_unit;
+
+                if !required.is_finite() || required <= 0.0 {
+                    return Err(format!(
+                        "Invalid BOM consumption for material {material_name}."
+                    ));
+                }
+
+                Ok((material_id, material_name, required))
+            })
+            .collect::<Result<Vec<_>, String>>()?
+    } else {
+        Vec::new()
+    };
+
+    let new_material_ids: HashSet<String> = new_issues
+        .iter()
+        .map(|(material_id, _, _)| material_id.clone())
+        .collect();
+
+    // Remove issues for materials no longer required by this entry.
+    for (material_id, (issue_id, _)) in &existing_by_material {
+        if !new_material_ids.contains(material_id) {
+            transaction
+                .execute(
+                    "DELETE FROM inventory_transactions
+                     WHERE id = ?1 AND production_entry_id = ?2",
+                    params![issue_id, production_entry_id],
+                )
+                .map_err(|e| e.to_string())?;
+        }
+    }
+
+    for (material_id, material_name, required_quantity) in new_issues {
+        let existing = existing_by_material.remove(&material_id);
+        let old_change = existing
+            .as_ref()
+            .map(|(_, quantity_change)| *quantity_change)
+            .unwrap_or(0.0);
+
+        let current_stock: f64 = transaction
+            .query_row(
+                "SELECT COALESCE(SUM(quantity_change), 0)
+                 FROM inventory_transactions
+                 WHERE material_id = ?1",
+                params![material_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+
+        // Exclude this entry's previous issue before validating the revised issue.
+        let stock_before_this_issue = current_stock - old_change;
+        let revised_stock = stock_before_this_issue - required_quantity;
+
+        if revised_stock < -0.0000001 {
+            return Err(format!(
+                "Insufficient stock for {}. Available before this production entry: {}. Required: {}.",
+                material_name,
+                stock_before_this_issue.max(0.0),
+                required_quantity
+            ));
+        }
+
+        let notes = format!(
+            "Automatic BOM material issue for Cutting entry {production_entry_id}."
+        );
+        let reference = format!("Production: {order_id}");
+
+        if let Some((issue_id, _)) = existing {
+            transaction
+                .execute(
+                    "UPDATE inventory_transactions
+                     SET quantity_change = ?1,
+                         transaction_date = ?2,
+                         reference = ?3,
+                         notes = ?4,
+                         order_id = ?5,
+                         transaction_type = 'Stock Out'
+                     WHERE id = ?6",
+                    params![
+                        -required_quantity,
+                        production_date,
+                        reference,
+                        notes,
+                        order_id,
+                        issue_id
+                    ],
+                )
+                .map_err(|e| e.to_string())?;
+        } else {
+            let issue_id = generate_secure_id("INV")?;
+
+            transaction
+                .execute(
+                    "INSERT INTO inventory_transactions (
+                        id, material_id, transaction_type, quantity_change,
+                        transaction_date, reference, notes, order_id,
+                        production_entry_id
+                     )
+                     VALUES (?1, ?2, 'Stock Out', ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        issue_id,
+                        material_id,
+                        -required_quantity,
+                        production_date,
+                        reference,
+                        notes,
+                        order_id,
+                        production_entry_id
+                    ],
+                )
+                .map_err(|e| e.to_string())?;
+        }
+    }
+
+    Ok(())
+}
+
 #[tauri::command]
 fn create_production_entry(
     app: AppHandle,
@@ -5486,18 +6317,23 @@ fn create_production_entry(
         return Err("Invalid production date. Use a valid YYYY-MM-DD date.".into());
     }
 
-    let connection = database_connection(&app)?;
+    let mut connection = database_connection(&app)?;
 
-    validate_production_quantity(&connection, &order_id, &stage, completed_quantity, None)?;
+    let transaction = connection
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
 
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|e| e.to_string())?
-        .as_nanos();
+    validate_production_quantity(
+        &transaction,
+        &order_id,
+        &stage,
+        completed_quantity,
+        None,
+    )?;
 
-    let id = format!("PROD-{timestamp}");
+    let id = generate_secure_id("PROD")?;
 
-    connection
+    transaction
         .execute(
             "INSERT INTO production_entries
              (id, order_id, stage, completed_quantity,
@@ -5514,7 +6350,16 @@ fn create_production_entry(
         )
         .map_err(|e| e.to_string())?;
 
-    let entry = connection
+    sync_cutting_material_issues(
+        &transaction,
+        &id,
+        &order_id,
+        &stage,
+        completed_quantity,
+        production_date.trim(),
+    )?;
+
+    let entry = transaction
         .query_row(
             "SELECT id, order_id, stage, completed_quantity,
                     production_date, notes, created_at
@@ -5534,9 +6379,10 @@ fn create_production_entry(
         )
         .map_err(|e| e.to_string())?;
 
+    transaction.commit().map_err(|e| e.to_string())?;
+
     Ok(entry)
 }
-
 // Update an existing production history entry.
 #[tauri::command]
 fn update_production_entry(
@@ -5558,17 +6404,21 @@ fn update_production_entry(
         return Err("Invalid production date. Use a valid YYYY-MM-DD date.".into());
     }
 
-    let connection = database_connection(&app)?;
+    let mut connection = database_connection(&app)?;
+
+    let transaction = connection
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
 
     validate_production_quantity(
-        &connection,
+        &transaction,
         &order_id,
         &stage,
         completed_quantity,
         Some(&id),
     )?;
 
-    let changed = connection
+    let changed = transaction
         .execute(
             "UPDATE production_entries
              SET order_id = ?1, stage = ?2, completed_quantity = ?3,
@@ -5589,25 +6439,53 @@ fn update_production_entry(
         return Err("Production entry not found.".into());
     }
 
+    sync_cutting_material_issues(
+        &transaction,
+        &id,
+        &order_id,
+        &stage,
+        completed_quantity,
+        production_date.trim(),
+    )?;
+
+    transaction.commit().map_err(|e| e.to_string())?;
+
     Ok(())
 }
-
 // Delete a production history entry.
 #[tauri::command]
 fn delete_production_entry(app: AppHandle, id: String) -> Result<(), String> {
-    let connection = database_connection(&app)?;
+    let mut connection = database_connection(&app)?;
 
-    let changed = connection
-        .execute("DELETE FROM production_entries WHERE id = ?1", params![id])
+    let transaction = connection
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+
+    // Removing the linked Stock Out rows restores the stock issued by this entry.
+    sync_cutting_material_issues(
+        &transaction,
+        &id,
+        "",
+        "Deleted",
+        0,
+        "",
+    )?;
+
+    let changed = transaction
+        .execute(
+            "DELETE FROM production_entries WHERE id = ?1",
+            params![id],
+        )
         .map_err(|e| e.to_string())?;
 
     if changed == 0 {
         return Err("Production entry not found.".into());
     }
 
+    transaction.commit().map_err(|e| e.to_string())?;
+
     Ok(())
 }
-
 fn is_valid_schedule_date(value: &str) -> bool {
     let parts: Vec<&str> = value.split('-').collect();
 
@@ -6134,9 +7012,11 @@ fn delete_all_operational_data(app: AppHandle) -> Result<(), String> {
         "production_schedule_machines",
         "production_schedules",
         "production_entries",
+        "production_control_status",
         "machine_maintenance",
 
-        // Parent operational records
+        // Import history and parent operational records
+        "order_imports",
         "orders",
         "workers",
         "machines",
@@ -6229,7 +7109,7 @@ fn migrate_database(connection: &mut Connection) -> Result<(), String> {
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .map_err(|e| e.to_string())?;
 
-    const TARGET_VERSION: i64 = 4;
+    const TARGET_VERSION: i64 = 8;
 
     if current_version > TARGET_VERSION {
         return Err(format!(
@@ -6413,6 +7293,7 @@ fn migrate_database(connection: &mut Connection) -> Result<(), String> {
             ON consumption_rule_items(material_id);",
         )
         .map_err(|e| e.to_string())?;
+    if current_version < 4 {
     // Version 4: expand account roles while preserving all accounts and sessions.
     transaction
         .execute_batch(
@@ -6475,10 +7356,125 @@ fn migrate_database(connection: &mut Connection) -> Result<(), String> {
         )
         .map_err(|e| e.to_string())?;
 
+    }
+
+    // Version 5: preferred supplier mapping for materials.
+    transaction
+        .execute_batch(
+            "CREATE TABLE IF NOT EXISTS material_supplier_preferences (
+                material_id TEXT PRIMARY KEY,
+                supplier_id TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(material_id) REFERENCES materials(id) ON DELETE CASCADE,
+                FOREIGN KEY(supplier_id) REFERENCES suppliers(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_material_supplier_preferences_supplier
+            ON material_supplier_preferences(supplier_id);",
+        )
+        .map_err(|e| e.to_string())?;
+    // Version 6: production-linked inventory issues and automated PO approval tracking.
+    ensure_database_column(
+        &transaction,
+        "inventory_transactions",
+        "order_id",
+        "TEXT NOT NULL DEFAULT ''",
+    )?;
+
+    ensure_database_column(
+        &transaction,
+        "inventory_transactions",
+        "production_entry_id",
+        "TEXT NOT NULL DEFAULT ''",
+    )?;
+
+    ensure_database_column(
+        &transaction,
+        "purchase_orders",
+        "approved_by",
+        "TEXT NOT NULL DEFAULT ''",
+    )?;
+
+    ensure_database_column(
+        &transaction,
+        "purchase_orders",
+        "approved_at",
+        "TEXT NOT NULL DEFAULT ''",
+    )?;
+
+    ensure_database_column(
+        &transaction,
+        "purchase_orders",
+        "supplier_email_sent_at",
+        "TEXT NOT NULL DEFAULT ''",
+    )?;
+
+    transaction
+        .execute_batch(
+            "CREATE INDEX IF NOT EXISTS idx_inventory_transactions_order
+             ON inventory_transactions(order_id);
+
+             CREATE INDEX IF NOT EXISTS idx_inventory_transactions_production_entry
+             ON inventory_transactions(production_entry_id);
+
+             CREATE UNIQUE INDEX IF NOT EXISTS idx_inventory_production_issue_unique
+             ON inventory_transactions(production_entry_id, material_id)
+             WHERE production_entry_id <> '';
+
+",
+        )
+        .map_err(|e| e.to_string())?;
     // Mark the migration complete only after all schema changes succeed.
     transaction
-        .execute_batch("PRAGMA user_version = 4;")
+        .execute_batch(
+            "CREATE INDEX IF NOT EXISTS idx_purchase_orders_automated_status
+                ON purchase_orders(is_automated, status);"
+        )
         .map_err(|e| e.to_string())?;
+
+    // Version 7: configurable material replenishment and automated PO tracking.
+    ensure_database_column(
+        &transaction,
+        "materials",
+        "reorder_quantity",
+        "REAL NOT NULL DEFAULT 0 CHECK(reorder_quantity >= 0)",
+    )?;
+
+    ensure_database_column(
+        &transaction,
+        "purchase_orders",
+        "is_automated",
+        "INTEGER NOT NULL DEFAULT 0 CHECK(is_automated IN (0, 1))",
+    )?;
+
+    // Version 8: Universal Order Import history.
+    transaction
+        .execute_batch(
+            "CREATE TABLE IF NOT EXISTS order_imports (
+                id TEXT PRIMARY KEY,
+                raw_message TEXT NOT NULL UNIQUE,
+                extracted_data TEXT NOT NULL DEFAULT '{}',
+                status TEXT NOT NULL DEFAULT 'Pending'
+                    CHECK(status IN ('Pending', 'Accepted', 'Rejected')),
+                order_id TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(order_id) REFERENCES orders(id)
+                    ON DELETE SET NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_order_imports_status
+            ON order_imports(status);
+
+            CREATE INDEX IF NOT EXISTS idx_order_imports_order
+            ON order_imports(order_id);"
+        )
+        .map_err(|e| e.to_string())?;
+
+    transaction
+        .execute_batch("PRAGMA user_version = 8;")
+        .map_err(|e| e.to_string())?;
+
 
     transaction.commit().map_err(|e| e.to_string())?;
 
@@ -6509,7 +7505,11 @@ pub fn run() {
             get_factory_health_report,
             get_reports_summary,
             list_orders,
-            create_order,
+            create_order_import,
+            list_order_imports,
+            update_order_import,
+            reject_order_import,
+            accept_order_import,            create_order,
             update_order,
             delete_order,
             list_product_boms,
@@ -6517,6 +7517,9 @@ pub fn run() {
             import_product_boms,
             delete_product_bom,
             list_materials,
+            list_material_supplier_preferences,
+            set_material_preferred_supplier,
+            remove_material_preferred_supplier,
             list_purchase_order_items,
             list_purchase_order_receipts,
             update_purchase_order_status,
@@ -6548,6 +7551,8 @@ pub fn run() {
             list_inventory_transactions,
             create_inventory_transaction,
             list_production_entries,
+            list_production_control_statuses,
+            set_production_control_status,
             create_production_entry,
             update_production_entry,
             delete_production_entry,
@@ -6565,6 +7570,12 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running OrderFit");
 }
+
+
+
+
+
+
 
 
 

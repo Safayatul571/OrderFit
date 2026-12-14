@@ -1,4 +1,4 @@
-
+﻿
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -15,6 +15,21 @@ import {
   Mail,
   UserRound,
 } from "lucide-react";
+
+type SupplierMaterial = {
+  id: string;
+  sku: string;
+  name: string;
+  unit: string;
+};
+
+type MaterialSupplierPreference = {
+  material_id: string;
+  material_name: string;
+  material_sku: string;
+  supplier_id: string;
+  supplier_name: string;
+};
 
 type Supplier = {
   id: string;
@@ -38,6 +53,9 @@ const emptyForm = {
 
 export default function Suppliers() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [materials, setMaterials] = useState<SupplierMaterial[]>([]);
+  const [preferences, setPreferences] = useState<MaterialSupplierPreference[]>([]);
+  const [selectedMaterialIds, setSelectedMaterialIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -51,9 +69,15 @@ export default function Suppliers() {
     try {
       setLoading(true);
       setError("");
+      const [supplierResult, materialResult, preferenceResult] = await Promise.all([
+        invoke<Supplier[]>("list_suppliers"),
+        invoke<SupplierMaterial[]>("list_materials"),
+        invoke<MaterialSupplierPreference[]>("list_material_supplier_preferences"),
+      ]);
 
-      const result = await invoke<Supplier[]>("list_suppliers");
-      setSuppliers(result);
+      setSuppliers(supplierResult);
+      setMaterials(materialResult);
+      setPreferences(preferenceResult);
     } catch (err) {
       setError(String(err));
     } finally {
@@ -124,6 +148,7 @@ export default function Suppliers() {
         email: form.email.trim(),
         address: form.address.trim(),
         notes: form.notes.trim(),
+        materialIds: selectedMaterialIds,
       };
 
       if (editing) {
@@ -334,20 +359,20 @@ export default function Suppliers() {
                       </td>
 
                       <td>
-                        {supplier.contact_person || "—"}
+                        {supplier.contact_person || "â€”"}
                       </td>
 
                       <td>
-                        {supplier.phone || "—"}
+                        {supplier.phone || "â€”"}
                       </td>
 
                       <td>
-                        {supplier.email || "—"}
+                        {supplier.email || "â€”"}
                       </td>
 
                       <td>
                         <span title={supplier.address}>
-                          {supplier.address || "—"}
+                          {supplier.address || "â€”"}
                         </span>
                       </td>
 
@@ -493,6 +518,61 @@ export default function Suppliers() {
               </label>
             </div>
 
+            <section className="supplier-material-selection">
+              <div className="supplier-material-heading">
+                <div>
+                  <h3>Materials Supplied</h3>
+                  <p>Select all materials this supplier can provide.</p>
+                </div>
+                <span>{selectedMaterialIds.length} selected</span>
+              </div>
+
+              <div className="supplier-material-list">
+                {materials.length === 0 ? (
+                  <p className="supplier-material-empty">
+                    No materials found. Add materials to Inventory first.
+                  </p>
+                ) : (
+                  materials.map((material) => {
+                    const preference = preferences.find(
+                      (item) => item.material_id === material.id
+                    );
+                    const assignedElsewhere =
+                      preference && preference.supplier_id !== editing?.id;
+
+                    return (
+                      <label
+                        className="supplier-material-option"
+                        key={material.id}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedMaterialIds.includes(material.id)}
+                          disabled={Boolean(assignedElsewhere)}
+                          onChange={(event) => {
+                            setSelectedMaterialIds((current) =>
+                              event.target.checked
+                                ? [...current, material.id]
+                                : current.filter((id) => id !== material.id)
+                            );
+                          }}
+                        />
+                        <span className="supplier-material-info">
+                          <strong>{material.name}</strong>
+                          <small>{material.sku} · {material.unit}</small>
+                          {assignedElsewhere && (
+                            <small className="supplier-material-warning">
+                              Currently assigned to {preference.supplier_name}.
+                              This material is reserved for that supplier.
+                            </small>
+                          )}
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </section>
             <div className="modal-actions">
               <button
                 type="button"
@@ -521,3 +601,6 @@ export default function Suppliers() {
     </div>
   );
 }
+
+
+
